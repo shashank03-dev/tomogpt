@@ -47,10 +47,13 @@ export function ErrorBox({
   onRetry?: () => void
 }) {
   return (
-    <div role="alert" className="flex flex-col items-start gap-3 rounded-xl border border-danger/30 bg-danger/8 p-4">
+    <div role="alert" className="flex flex-col items-start gap-3">
       <div>
-        <p className="font-semibold">{title}</p>
-        <p className="text-[13px] text-muted">{message}</p>
+        <p className="font-display flex items-center gap-2 text-[30px] leading-none">
+          <span className="size-2 shrink-0 rounded-full bg-danger" aria-hidden="true" />
+          {title}
+        </p>
+        <p className="mt-1.5 text-[14px] text-muted">{message}</p>
       </div>
       {onRetry && (
         <button type="button" className="btn btn-ghost" onClick={onRetry}>

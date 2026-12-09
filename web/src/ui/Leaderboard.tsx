@@ -45,14 +45,14 @@ function Row({ row, mine }: { row: LeaderboardRow; mine: boolean }) {
   const mood = Math.max(0, Math.min(100, row.mood))
   const top = row.rank <= 3
   return (
-    <li className={`grid grid-cols-[32px_minmax(0,1fr)_72px] items-center gap-x-3 gap-y-1 px-5 py-3 ${mine ? 'bg-amber/15' : ''}`}>
+    <li className={`grid grid-cols-[32px_minmax(0,1fr)_72px] items-center gap-x-3 gap-y-1 px-5 py-3 ${mine ? 'bg-white/10' : ''}`}>
       <span className={`row-span-2 font-display text-[26px] leading-none tnum ${top ? 'text-ink' : 'text-dim'}`}>
         {String(row.rank).padStart(2, '0')}
       </span>
       <p className="truncate font-semibold">
         {row.name}
         <span className="font-normal text-muted"> · @{row.owner}</span>
-        {mine && <span className="ml-2 eyebrow !text-[10px]">you</span>}
+        {mine && <span className="font-display ml-2 text-[22px] leading-none text-white">you</span>}
       </p>
       <div className="row-span-2 flex flex-col items-end gap-1">
         <span className="text-[13px] font-extrabold tnum">{Math.round(mood)}</span>

@@ -33,9 +33,9 @@ export default function TalkDock({
         <div className="flex items-center justify-between gap-3 border-b border-line py-2 pr-2 pl-4">
           <div className="flex items-center gap-2.5">
             {isLive ? <span className="rec-dot" aria-hidden="true" /> : <span className="spinner" aria-hidden="true" />}
-            <h2 className="eyebrow !text-ink">{isLive ? 'Live now' : `Waking ${petName} up`}</h2>
+            <h2 className="font-display text-[28px] leading-none text-white">{isLive ? 'Live now' : `Waking ${petName} up`}</h2>
           </div>
-          <button type="button" className="btn btn-ghost !min-h-10 !px-4 text-[14px]" onClick={() => live.stop()}>
+          <button type="button" className="btn btn-ghost !min-h-10 !px-4" onClick={() => live.stop()}>
             End
           </button>
         </div>
@@ -84,7 +84,7 @@ export default function TalkDock({
           <div className="flex gap-1.5">
             <button
               type="button"
-              className="btn btn-primary !min-h-12 !px-5 text-[16px]"
+              className="btn btn-primary !min-h-12 !px-5"
               onClick={onGoLive}
               title={`Talk to ${petName} and show it real junk on camera`}
             >
@@ -96,7 +96,7 @@ export default function TalkDock({
             </button>
             <button
               type="button"
-              className={`btn !min-h-12 !w-12 !px-0 btn-ghost ${chatOpen ? '!border-ink !bg-panel-3' : ''}`}
+              className={`btn !min-h-12 !w-12 !px-0 btn-ghost ${chatOpen ? '!border-white !bg-white/15' : ''}`}
               onClick={onChat}
               aria-pressed={chatOpen}
               aria-label={`Type to ${petName}`}
@@ -121,9 +121,7 @@ function SensorToggle({ label, on, disabled, onToggle }: { label: string; on: bo
       aria-checked={on}
       disabled={disabled}
       onClick={onToggle}
-      className={`btn !min-h-11 !justify-start !gap-2 !rounded-full !px-3.5 text-[13px] ${
-        on ? 'border-warn/50 bg-warn/15 text-ink' : 'btn-ghost !text-muted'
-      }`}
+      className={`btn btn-ghost !min-h-11 !justify-start !gap-2 !px-3.5 !text-[24px] ${on ? '!border-white/70' : '!border-white/25 !text-white/70'}`}
     >
       {on ? <span className="rec-dot" aria-hidden="true" /> : <span className="size-2 rounded-full border border-dim" aria-hidden="true" />}
       {label} {on ? 'on' : 'off'}

@@ -180,13 +180,13 @@ function Outside({
       )}
       {auth.kind === 'error' && (
         <div className="fixed inset-x-4 bottom-10 z-10 mx-auto max-w-[420px]">
-          <div className="hud-panel p-1">
+          <div className="hud-panel p-5">
             <ErrorBox title="Can't reach the workshop" message={auth.message} onRetry={onRetry} />
           </div>
         </div>
       )}
       {auth.kind === 'out' && <Landing onAuthed={onAuthed} />}
-      <Sheet open={route === 'leaderboard'} onClose={closeBoard} title="Hall of bots" side="right">
+      <Sheet open={route === 'leaderboard'} onClose={closeBoard} title="Hall of bots" side="left">
         <LeaderboardPanel state={board.state} onRetry={() => void board.reload()} me={null} />
       </Sheet>
     </>

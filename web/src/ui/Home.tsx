@@ -318,6 +318,7 @@ export default function Home({
           {/* Before entering the world: hatch and talk right here on the island. */}
           {pet && isEgg && (
             <HatchCard
+              island
               onHatched={(p) => {
                 setPet(p)
                 setEmote({ kind: 'hatch', at: Date.now() })
@@ -364,7 +365,7 @@ export default function Home({
         )}
         {petState.kind === 'error' && (
           <div className="absolute inset-x-4 bottom-10 mx-auto max-w-[420px]">
-            <div className="hud-panel pointer-events-auto p-1">
+            <div className="hud-panel pointer-events-auto p-5">
               <ErrorBox title="Couldn't load your bot" message={petState.message} onRetry={reloadPet} />
             </div>
           </div>
@@ -417,7 +418,7 @@ export default function Home({
         {showHud && shake.supported && shake.needsPermission && (
           <button
             type="button"
-            className="btn btn-ghost pointer-events-auto absolute right-3 bottom-[88px] !min-h-10 text-[13px] md:hidden"
+            className="btn btn-ghost btn-float pointer-events-auto absolute right-3 bottom-[88px] !min-h-10 !text-[22px] md:hidden"
             onClick={() => void shake.requestPermission()}
           >
             Enable shake to play
@@ -458,7 +459,7 @@ function LogoMark() {
 
 function StatsCluster({ pet, infoOpen, onInfo }: { pet: PetView; infoOpen: boolean; onInfo: () => void }) {
   return (
-    <section aria-label={`${pet.name}'s stats`} className="hud-panel pointer-events-auto w-[340px] max-w-[calc(100vw-80px)] px-3 pt-2 pb-3.5">
+    <section aria-label={`${pet.name}'s stats`} className="hud-panel pointer-events-auto w-[376px] max-w-[calc(100vw-80px)] px-3 pt-2 pb-3.5">
       <button
         type="button"
         onClick={onInfo}
@@ -523,7 +524,7 @@ function Transcript({ lines, petName }: { lines: { id: number; who: 'user' | 'pe
 
 function HintPill({ children }: { children: ReactNode }) {
   return (
-    <p role="status" className="hint-chip max-w-[min(620px,100%)] px-5 py-2 text-center text-[14px] leading-snug">
+    <p role="status" className="hint-chip font-display max-w-[min(620px,100%)] px-5 py-1.5 text-center text-[26px] leading-tight">
       {children}
     </p>
   )
@@ -534,7 +535,7 @@ function InfoBody({ pet, onPet }: { pet: PetView; onPet: (p: PetView) => void })
     <div className="flex flex-col gap-7">
       <section>
         <p className="eyebrow">Personality</p>
-        <p className="font-display mt-1 text-[32px] leading-none text-orange">{pet.personality.archetype}</p>
+        <p className="font-display mt-1 text-[36px] leading-none text-white">{pet.personality.archetype}</p>
         <p className="mt-1.5 text-[15px] text-muted">{pet.personality.line}</p>
       </section>
       <section>
@@ -608,7 +609,7 @@ function Menu({
       <button
         ref={btn}
         type="button"
-        className="btn btn-ghost !min-h-11 !px-4 text-[14px]"
+        className="btn btn-ghost btn-float !min-h-11 !px-4"
         aria-expanded={open}
         aria-controls="hud-menu"
         onClick={() => setOpen(!open)}
@@ -638,7 +639,7 @@ function Menu({
             {canSkip && (
               <div className="mt-1 rounded-[14px] bg-panel-3/70 p-3">
                 <p className="eyebrow">Fast-forward time (demo)</p>
-                <p className="mt-0.5 text-[12px] text-dim">See how stats drop while you're away.</p>
+                <p className="mt-1 text-[13px] text-dim">See how stats drop while you're away.</p>
                 <div className="mt-2 flex gap-2">
                   <label htmlFor="ff-hours" className="sr-only">
                     Hours to skip
@@ -650,7 +651,7 @@ function Menu({
                       </option>
                     ))}
                   </select>
-                  <button type="button" className="btn btn-ghost !min-h-11 !px-3 text-[14px]" onClick={skip} disabled={pending} aria-busy={pending}>
+                  <button type="button" className="btn btn-ghost !min-h-11 !px-4" onClick={skip} disabled={pending} aria-busy={pending}>
                     {pending && <span className="spinner" aria-hidden="true" />}
                     Skip
                   </button>

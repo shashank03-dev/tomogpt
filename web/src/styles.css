@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
-/* Dusk theme to match the night world: dark plum glass panels, white text, warm orange accent.
+/* Night theme, set by the opening island: dark plum glass panels with a hairline light edge, white text,
+   hand-lettered Amatic SC for headings, labels and buttons, Nunito for body text, warm orange only for focus.
    Token names are kept from the old light theme: "ink" is now the text color, "cream" the dark surface. */
 @theme {
   --color-bg: #170f22;
@@ -13,15 +14,14 @@
   --color-ink: #fdf6ef;
   --color-muted: #d9cbe0;
   --color-dim: #b7a7c4;
-  --color-brown: #ffbf8f;
   --color-orange: #ff9b5c;
   --color-cyan: #5cc8f2;
-  --color-amber: #f7b246;
   --color-pink: #f0709b;
   --color-warn: #ff6b57;
   --color-danger: #ff8a7a;
   --color-ok: #74d38c;
-  --color-focus: #8fd8ff;
+  --color-focus: #ffb27a;
+  --color-on-light: #1c1030;
   --color-on-accent: #2a1206;
 
   --font-display: "Amatic SC", "Chalkboard SE", "Comic Sans MS", cursive;
@@ -77,8 +77,12 @@ button,
   -webkit-user-select: none;
 }
 :focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+/* Containers focused by script (dialogs) don't need a ring; their first control gets one on Tab. */
+[tabindex="-1"]:focus-visible {
+  outline: none;
 }
 ::selection {
   background: rgb(255 155 92 / 0.4);
@@ -98,15 +102,15 @@ button,
   font-variant-numeric: tabular-nums;
 }
 
-/* Small uppercase label in brown with tracking. */
+/* Hand-lettered label (section names, field labels, stat names), the same voice as the island sign-in.
+   Amatic SC is already all small caps; 22px is the smallest size it stays readable at. */
 .eyebrow {
-  font-family: var(--font-sans);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--color-brown);
-  line-height: 1.4;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: rgb(255 255 255 / 0.8);
+  line-height: 1.05;
 }
 
 /* Printed-paper grain over the 3D world, under the HUD. */
@@ -137,7 +141,7 @@ button,
     -webkit-backdrop-filter: blur(14px) saturate(1.2);
     backdrop-filter: blur(14px) saturate(1.2);
     color: var(--color-ink);
-    border-radius: 18px;
+    border-radius: 20px;
     box-shadow:
       inset 0 0 0 1px rgb(255 240 230 / 0.13),
       0 12px 32px -12px rgb(5 0 15 / 0.7);
@@ -147,9 +151,12 @@ button,
     align-items: center;
     min-height: 44px;
     padding: 0 14px;
-    border-radius: 999px;
-    font-size: 15px;
+    border-radius: 12px;
+    font-family: var(--font-display);
+    font-size: 26px;
     font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 1;
     color: var(--color-ink);
     text-align: left;
     cursor: pointer;
@@ -193,7 +200,9 @@ button,
     transform: rotate(45deg);
   }
 
-  /* ---------- buttons ---------- */
+  /* ---------- buttons ----------
+     One pill, hand-lettered, as on the island sign-in.
+     primary: 2px white outline, fills white on hover. ghost: thinner, dimmer outline. quiet: text only. */
   .btn {
     display: inline-flex;
     align-items: center;
@@ -202,17 +211,21 @@ button,
     min-height: 44px;
     padding: 0 20px;
     border-radius: 999px;
-    font-weight: 800;
-    font-size: 15px;
+    border: 1.5px solid transparent;
+    background: transparent;
+    color: #fff;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 26px;
+    letter-spacing: 0.05em;
     line-height: 1;
     white-space: nowrap;
-    border: 1px solid transparent;
     cursor: pointer;
     transition:
-      transform 160ms var(--ease-out),
+      transform 120ms var(--ease-out),
       background-color 160ms ease,
       border-color 160ms ease,
-      box-shadow 160ms ease,
+      color 160ms ease,
       opacity 160ms ease;
   }
   .btn:active:not(:disabled) {
@@ -220,37 +233,39 @@ button,
   }
   .btn:disabled {
     cursor: not-allowed;
-    opacity: 0.5;
+    opacity: 0.45;
   }
   .btn-primary {
-    background: var(--color-orange);
-    color: var(--color-on-accent);
-    box-shadow:
-      0 0 0 1px rgb(255 210 170 / 0.4) inset,
-      0 8px 22px -8px rgb(255 120 50 / 0.6);
+    border-width: 2px;
+    border-color: #fff;
   }
   .btn-ghost {
-    background: rgb(28 19 40 / 0.82);
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
-    color: var(--color-ink);
-    border-color: rgb(255 240 230 / 0.18);
-    box-shadow: 0 4px 14px -6px rgb(5 0 15 / 0.6);
+    border-color: rgb(255 255 255 / 0.4);
   }
   .btn-quiet {
-    background: transparent;
-    color: var(--color-muted);
+    color: rgb(255 255 255 / 0.72);
+  }
+  /* A button sitting straight on the 3D world (not inside a panel) gets the panel's glass behind it. */
+  .btn-float {
+    background: rgb(28 19 40 / 0.86);
+    -webkit-backdrop-filter: blur(14px) saturate(1.2);
+    backdrop-filter: blur(14px) saturate(1.2);
   }
   @media (hover: hover) and (pointer: fine) {
     .btn-primary:hover:not(:disabled) {
-      background: #ffb07a;
+      background: #fff;
+      color: var(--color-on-light);
     }
     .btn-ghost:hover:not(:disabled) {
-      background: rgb(48 34 64 / 0.92);
+      border-color: #fff;
+      background: rgb(255 255 255 / 0.1);
     }
     .btn-quiet:hover:not(:disabled),
     .link:hover {
-      color: var(--color-ink);
+      color: #fff;
+    }
+    .btn-float:hover:not(:disabled) {
+      background: rgb(48 34 64 / 0.94);
     }
   }
 
@@ -260,8 +275,8 @@ button,
     min-height: 46px;
     padding: 0 16px;
     border-radius: 14px;
-    background: rgb(8 3 16 / 0.35);
-    border: 1px solid var(--color-line-strong);
+    background: rgb(255 255 255 / 0.04);
+    border: 1.5px solid rgb(255 255 255 / 0.35);
     color: var(--color-ink);
     font-weight: 600;
     transition:
@@ -274,12 +289,12 @@ button,
     resize: none;
   }
   .field::placeholder {
-    color: #a493b4;
+    color: rgb(255 255 255 / 0.5);
   }
   .field:focus {
     outline: none;
     border-color: var(--color-focus);
-    box-shadow: 0 0 0 3px rgb(143 216 255 / 0.25);
+    box-shadow: 0 0 0 3px rgb(255 178 122 / 0.25);
   }
   .field[aria-invalid="true"] {
     border-color: var(--color-danger);
@@ -365,12 +380,8 @@ button,
   height: 18px;
   border-radius: 999px;
   border: 2px solid rgb(255 240 230 / 0.2);
-  border-top-color: var(--color-ink);
+  border-top-color: currentColor;
   animation: spin 0.8s linear infinite;
-}
-.spinner-on-dark {
-  border-color: rgb(42 18 6 / 0.25);
-  border-top-color: var(--color-on-accent);
 }
 
 @keyframes skeleton {
@@ -442,24 +453,17 @@ button,
   font-size: 28px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: rgb(255 255 255 / 0.45);
+  color: rgb(255 255 255 / 0.6);
   transition: color 150ms ease;
 }
 .island-auth [role='tab']:hover {
-  color: rgb(255 255 255 / 0.8);
+  color: rgb(255 255 255 / 0.85);
 }
 .island-auth [role='tab'][aria-selected='true'] {
   color: #fff;
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 7px;
-}
-.island-auth label {
-  font-family: var(--font-display);
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: rgb(255 255 255 / 0.8);
 }
 .island-auth .field {
   min-height: 42px;
@@ -473,7 +477,7 @@ button,
   font-size: 17px;
 }
 .island-auth .field::placeholder {
-  color: rgb(255 255 255 / 0.32);
+  color: rgb(255 255 255 / 0.45);
 }
 .island-auth .field:focus,
 .island-auth .field:focus-visible {
@@ -484,27 +488,7 @@ button,
 .island-auth .text-dim {
   color: rgb(255 255 255 / 0.5);
 }
-.island-auth button[type='submit'] {
+.island-auth .btn-primary {
   min-height: 52px;
-  border: 2px solid #fff;
-  border-radius: 999px;
-  background: transparent;
-  box-shadow: none;
-  color: #fff;
-  font-family: var(--font-display);
   font-size: 30px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  transition: background-color 160ms ease, color 160ms ease, transform 120ms ease;
-}
-.island-auth button[type='submit']:hover:not(:disabled) {
-  background: #fff;
-  color: #1c1030;
-}
-.island-auth button[type='submit']:active:not(:disabled) {
-  transform: scale(0.97);
-}
-.island-auth button[type='submit']:focus-visible {
-  outline: 2px solid #ffb27a;
-  outline-offset: 3px;
 }

@@ -72,7 +72,7 @@ export default function ChatPanel({
           <li
             key={m.id}
             className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-[14px] leading-snug ${
-              m.who === 'you' ? 'self-end rounded-br-md bg-orange font-bold text-on-accent' : 'self-start rounded-bl-md bg-panel-3 ring-1 ring-line ring-inset'
+              m.who === 'you' ? 'self-end rounded-br-md bg-panel-3 ring-1 ring-line-strong ring-inset' : 'self-start rounded-bl-md bg-[#fff8f0] font-semibold text-[#2a1a33]'
             }`}
           >
             {m.who === 'pet' && <span className="sr-only">{petName}: </span>}
@@ -80,7 +80,7 @@ export default function ChatPanel({
           </li>
         ))}
         {pending && (
-          <li className="typing self-start rounded-2xl rounded-bl-md bg-panel-3 px-3.5 py-2.5 text-[14px]" aria-label={`${petName} is typing`}>
+          <li className="typing self-start rounded-2xl rounded-bl-md bg-[#fff8f0] px-3.5 py-2.5 text-[14px] text-[#2a1a33]" aria-label={`${petName} is typing`}>
             <span>●</span> <span>●</span> <span>●</span>
           </li>
         )}
@@ -107,7 +107,7 @@ export default function ChatPanel({
           readOnly={pending}
           aria-disabled={pending}
         />
-        <button type="submit" className="btn btn-primary !px-4" disabled={pending || !text.trim()} aria-label="Send">
+        <button type="submit" className="btn btn-primary !min-h-[46px] !w-[46px] !px-0" disabled={pending || !text.trim()} aria-label="Send">
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
             <path d="M2 8h11M9 3.5L13.5 8 9 12.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>

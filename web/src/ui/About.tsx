@@ -86,7 +86,7 @@ export default function AboutForm({
     return (
       <form onSubmit={submit} noValidate>
         {field}
-        <button type="submit" className="btn btn-ghost mt-3 !min-h-11 text-[14px]" disabled={!canSave || !!pending} aria-busy={pending === 'save'}>
+        <button type="submit" className="btn btn-ghost mt-3 !min-h-11" disabled={!canSave || !!pending} aria-busy={pending === 'save'}>
           {pending === 'save' && <span className="spinner" aria-hidden="true" />}
           {pending === 'save' ? 'Saving' : clean || !saved ? 'Save' : 'Clear'}
         </button>
@@ -109,7 +109,7 @@ export default function AboutForm({
             Skip
           </button>
           <button type="submit" className="btn btn-primary sm:w-36" disabled={!canSave || !!pending} aria-busy={pending === 'save'}>
-            {pending === 'save' && <span className="spinner spinner-on-dark" aria-hidden="true" />}
+            {pending === 'save' && <span className="spinner" aria-hidden="true" />}
             {pending === 'save' ? 'Saving' : 'Save'}
           </button>
         </div>

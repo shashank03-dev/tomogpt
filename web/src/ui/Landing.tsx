@@ -175,14 +175,14 @@ function AuthCard({ onAuthed }: { onAuthed: (u: User) => void }) {
         </div>
 
         {serverError && (
-          <p role="alert" className="rounded-xl bg-danger/10 px-3.5 py-2.5 text-[14px] font-bold text-danger">
+          <p role="alert" className="rounded-xl bg-danger/10 px-3.5 py-2.5 text-[14px] font-bold text-danger ring-1 ring-danger/25 ring-inset">
             {serverError}
           </p>
         )}
 
         <button type="submit" className="btn btn-primary w-full" disabled={pending !== null} aria-busy={pending === 'form'}>
           {pending === 'form' ? (
-            <span className="spinner spinner-on-dark" aria-hidden="true" />
+            <span className="spinner" aria-hidden="true" />
           ) : null}
           {mode === 'signup' ? 'Create account' : 'Log in'}
         </button>

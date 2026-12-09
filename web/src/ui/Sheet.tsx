@@ -21,7 +21,7 @@ export default function Sheet({
   title: string
   children: ReactNode
   width?: number
-  /** Desktop only. Left in play (below the stats cluster; the talk dock sits bottom-right), right on the landing page. */
+  /** Desktop only. Left in play (below the stats cluster; the talk dock sits bottom-right). Right is free for other uses. */
   side?: 'left' | 'right'
 }) {
   const desktop = useIsDesktop()
@@ -70,7 +70,7 @@ export default function Sheet({
           style={desktop ? { width } : { paddingBottom: 'env(safe-area-inset-bottom)' }}
         >
           <div className="flex items-center justify-between gap-3 border-b border-line py-2 pr-2 pl-5">
-            <h2 className="eyebrow !text-ink">{title}</h2>
+            <h2 className="font-display truncate text-[30px] leading-none text-white">{title}</h2>
             <button type="button" className="btn btn-quiet !min-h-11 !w-11 !px-0" onClick={onClose} aria-label={`Close ${title}`}>
               <svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true">
                 <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />

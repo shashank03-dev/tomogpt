@@ -9,7 +9,7 @@ const METERS = [
 
 export default function StatMeters({ stats }: { stats: Stats }) {
   return (
-    <div className="grid grid-cols-3 gap-3 sm:gap-4">
+    <div className="grid grid-cols-3 gap-3">
       {METERS.map((m) => (
         <Meter key={m.key} label={m.label} color={m.color} low={m.low} value={stats[m.key]} />
       ))}
@@ -23,8 +23,8 @@ function Meter({ label, color, low, value }: { label: string; color: string; low
   const warn = v < 25
   return (
     <div className={warn ? 'meter-warn' : undefined}>
-      <div className="mb-1.5 flex items-baseline justify-between gap-1">
-        <span className="eyebrow flex items-center gap-1.5">
+      <div className="mb-1.5 flex items-center justify-between gap-1.5">
+        <span className="eyebrow flex items-center gap-1.5 !text-[20px] whitespace-nowrap">
           {warn && <span className="warn-dot size-1.5 rounded-full bg-danger" aria-hidden="true" />}
           <span className={warn ? 'text-danger' : undefined}>{warn ? low : label}</span>
         </span>
