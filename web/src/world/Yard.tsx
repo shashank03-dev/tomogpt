@@ -1,18 +1,18 @@
-import { useEffect, useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useEffect, useMemo, useState } from 'react'
 import * as THREE from 'three'
-import { makeStripeTexture } from '../pet/kit'
+import { BOX, GROUND_SIZE, Merge, cylGeo, makeCloudTexture, makeGround, makeSignTexture, makeSunTexture, rng } from './art'
 import {
-  GROUND_SIZE, Merge, cylGeo, makeBlobTexture, makeFenceTexture, makeGlowTexture, makeGroundTexture, makeSkylineTexture, rng,
-} from './art'
-import { COVERED_CAR, FENCE_R, LAMPS, NEST_R, PALETTE, STANDS, ZONE_BY_ID, ZONES } from './layout'
+  BUSHES, FENCE_R, JUNK, NEST_R, OBSTACLES, PALETTE, PINES, POND, SIGNPOST, STANDS, TREES, ZONES, ZONE_BY_ID,
+} from './layout'
+import { loadFont, toonMat, toonMesh } from './toon'
+import { ZONE_LABEL } from './types'
 
 type V3 = [number, number, number]
 
-const SKY_TOP = '#05060b'
-const SKY_MID = '#121521'
-const SKY_HORIZON = '#3a2214'
-export const FOG_COLOR = '#16110e'
+const SKY_TOP = '#f4ecd0'
+const SKY_HORIZON = '#efdfae'
+export const FOG_COLOR = '#efe4c2'
+export const SUN_DIR = new THREE.Vector3(-0.55, 0.62, -0.56).normalize()
 
 /** Local->world helper for a landmark that faces the plaza. */
 function facing(x: number, z: number) {
@@ -28,32 +28,33 @@ function facing(x: number, z: number) {
 export const PODIUM = (() => {
   const z = ZONE_BY_ID.leaderboard
   const f = facing(z.pos[0], z.pos[1])
-  // [x offset, height] for ranks 1..3
+  // [x offset, top height] for ranks 1..3, on a 0.5 tall stage
   const spots: [number, number][] = [
-    [0, 1.3],
-    [-1.75, 0.85],
-    [1.75, 0.55],
+    [0, 1.45],
+    [-1.75, 1.1],
+    [1.75, 0.85],
   ]
   return { f, spots: spots.map(([lx, h]) => ({ pos: f.p(lx, h, 0), h, lx })) }
 })()
 
 export const SCREEN = (() => {
   const z = ZONE_BY_ID.live
-  return { center: [z.pos[0], 6.1, z.pos[1] + 0.28] as V3, w: 8, h: 4.5 }
+  return { center: [z.pos[0], 4.7, z.pos[1] + 0.2] as V3, w: 7.2, h: 4.05 }
 })()
 
 export const PLAY = (() => {
   const z = ZONE_BY_ID.play
   const f = facing(z.pos[0], z.pos[1])
-  return { f, top: 1.0, tramp: f.p(0.4, 1.0, -0.3) }
+  return { f, top: 0.3, tramp: f.p(0.6, 0.3, -0.4) }
 })()
 
 export const CHARGE = (() => {
   const z = ZONE_BY_ID.charge
   const f = facing(z.pos[0], z.pos[1])
-  return { f, pad: STANDS.charge, top: f.p(0, 10.2, 0) }
+  return { f, pad: STANDS.charge, top: f.p(0, 5.6, 0) }
 })()
 
+// ---------- sky ----------
 function Sky() {
   const mat = useMemo(
     () =>
@@ -61,474 +62,484 @@ function Sky() {
         side: THREE.BackSide,
         depthWrite: false,
         fog: false,
-        uniforms: {
-          top: { value: new THREE.Color(SKY_TOP) },
-          mid: { value: new THREE.Color(SKY_MID) },
-          hor: { value: new THREE.Color(SKY_HORIZON) },
-        },
+        uniforms: { top: { value: new THREE.Color(SKY_TOP) }, hor: { value: new THREE.Color(SKY_HORIZON) }, sun: { value: SUN_DIR } },
         vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-        fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 hor; varying vec3 vP;
+        fragmentShader: `uniform vec3 top; uniform vec3 hor; uniform vec3 sun; varying vec3 vP;
           void main(){
-            float h = vP.y;
-            vec3 c = mix(hor, mid, smoothstep(-0.02, 0.22, h));
-            c = mix(c, top, smoothstep(0.2, 0.75, h));
-            // faint cyan haze opposite the city glow
-            c += vec3(0.0, 0.03, 0.05) * smoothstep(0.3, -0.6, vP.z) * (1.0 - smoothstep(0.0, 0.5, h));
+            vec3 c = mix(hor, top, smoothstep(-0.05, 0.6, vP.y));
+            c += vec3(0.12, 0.08, 0.0) * pow(max(dot(vP, sun), 0.0), 6.0);
             gl_FragColor = vec4(c, 1.0);
             #include <colorspace_fragment>
           }`,
       }),
     [],
   )
-  const stars = useMemo(() => {
-    const r = rng(3)
-    const n = 1100
-    const pos = new Float32Array(n * 3)
-    const col = new Float32Array(n * 3)
-    const c = new THREE.Color()
-    for (let i = 0; i < n; i++) {
-      const u = r()
-      const y = 0.08 + Math.pow(u, 0.7) * 0.92
-      const a = r() * Math.PI * 2
-      const rr = Math.sqrt(1 - y * y)
-      pos.set([Math.cos(a) * rr * 140, y * 140, Math.sin(a) * rr * 140], i * 3)
-      c.setHSL(r() > 0.85 ? 0.08 : 0.58, 0.4, 0.55 + r() * 0.4)
-      col.set([c.r, c.g, c.b], i * 3)
-    }
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3))
-    return g
+  const sun = useMemo(makeSunTexture, [])
+  const clouds = useMemo(() => {
+    const r = rng(77)
+    return Array.from({ length: 7 }, (_, i) => {
+      const a = (i / 7) * Math.PI * 2 + r() * 0.5
+      const d = 105 + r() * 25
+      const w = 26 + r() * 16
+      return { pos: [Math.sin(a) * d, 30 + r() * 22, Math.cos(a) * d] as V3, w, tex: makeCloudTexture(i * 13 + 5) }
+    })
   }, [])
-  const skyline = useMemo(() => makeSkylineTexture(), [])
+  const sp = SUN_DIR.clone().multiplyScalar(130)
   return (
     <group>
       <mesh material={mat} renderOrder={-10} frustumCulled={false}>
         <sphereGeometry args={[150, 24, 16]} />
       </mesh>
-      <points geometry={stars} frustumCulled={false} renderOrder={-9}>
-        <pointsMaterial vertexColors size={1.7} sizeAttenuation={false} fog={false} transparent opacity={0.9} depthWrite={false} />
-      </points>
-      <mesh position={[0, 7.5, 0]} renderOrder={-8} frustumCulled={false}>
-        <cylinderGeometry args={[110, 110, 26, 48, 1, true]} />
-        <meshBasicMaterial map={skyline} side={THREE.BackSide} transparent fog={false} depthWrite={false} toneMapped={false} />
-      </mesh>
-      {/* moon */}
-      <mesh position={[-60, 62, -95]} renderOrder={-7}>
-        <circleGeometry args={[4.2, 32]} />
-        <meshBasicMaterial color="#f3e6cf" fog={false} toneMapped={false} />
-      </mesh>
+      <sprite position={sp} scale={[34, 34, 1]} renderOrder={-9}>
+        <spriteMaterial map={sun} transparent depthWrite={false} fog={false} toneMapped={false} />
+      </sprite>
+      {clouds.map((c, i) => (
+        <sprite key={i} position={c.pos} scale={[c.w, c.w / 2, 1]} renderOrder={-8}>
+          <spriteMaterial map={c.tex} transparent depthWrite={false} fog={false} />
+        </sprite>
+      ))}
     </group>
   )
 }
 
-/** Everything that never moves, merged into a handful of draw calls. */
-function Static() {
-  const built = useMemo(() => {
-    const solid = new Merge()
-    const metal = new Merge()
-    const glow = new Merge()
-    const hazard = new Merge()
-    const blobs = new Merge()
-    const pools = new Merge()
-    const fence = new Merge()
-    const r = rng(42)
-    const PLANE = new THREE.PlaneGeometry(1, 1)
-    const blob = (x: number, z: number, sx: number, sz = sx, a = 0) => blobs.add(PLANE, '#000', [x, 0.015, z], [-Math.PI / 2, 0, a], [sx, sz, 1])
-    const pool = (x: number, z: number, rad: number, color: string, k = 1) =>
-      pools.add(PLANE, new THREE.Color(color).multiplyScalar(k), [x, 0.02, z], [-Math.PI / 2, 0, 0], [rad * 2, rad * 2, 1])
+// ---------- the meadow ----------
+const SPH = new THREE.SphereGeometry(1, 12, 8)
+const CONE = new THREE.ConeGeometry(1, 1, 9)
+const TORUS = new THREE.TorusGeometry(1, 0.42, 8, 16)
 
-    // ---------- fence ----------
-    const SEG = 40
-    const panelH = 3.4
-    for (let i = 0; i < SEG; i++) {
-      const a0 = (i / SEG) * Math.PI * 2
-      const a1 = ((i + 1) / SEG) * Math.PI * 2
-      const am = (a0 + a1) / 2
-      const x0 = Math.sin(a0) * FENCE_R
-      const z0 = Math.cos(a0) * FENCE_R
-      const isGate = Math.abs(am) < 0.09 // gap in the south side
-      solid.cyl('#3b3631', [x0, panelH / 2 + 0.2, z0], 0.09, panelH + 0.4, [0, 0, 0], 6)
-      if (isGate) continue
-      const w = 2 * FENCE_R * Math.sin(Math.PI / SEG)
-      fence.add(PLANE, '#fff', [Math.sin(am) * FENCE_R * Math.cos(Math.PI / SEG), panelH / 2 + 0.15, Math.cos(am) * FENCE_R * Math.cos(Math.PI / SEG)], [0, am, 0], [w, panelH, 1])
-      metal.beam('#57504a', [x0, panelH + 0.2, z0], [Math.sin(a1) * FENCE_R, panelH + 0.2, Math.cos(a1) * FENCE_R], 0.07, true)
-      // a few corrugated sheet panels leaning on the fence
-      if (r() > 0.72) {
-        const rr = FENCE_R - 0.35
-        const tint = ['#4a3a2c', '#3c4446', '#5a3220', '#44403a'][Math.floor(r() * 4)]
-        solid.box(tint, [Math.sin(am) * rr, 1.5, Math.cos(am) * rr], [w * 0.8, 3, 0.08], [-0.12, am, 0])
-      }
-    }
-    // gate posts with warning lights
-    for (const s of [-1, 1]) {
-      const a = s * 0.09
-      const x = Math.sin(a) * FENCE_R
-      const z = Math.cos(a) * FENCE_R
-      solid.box('#2c2925', [x, 2.4, z], [0.5, 4.8, 0.5])
-      glow.add(cylGeo(8), PALETTE.orange, [x, 4.95, z], [0, 0, 0], [0.22, 0.3, 0.22])
-    }
+function tree(m: Merge, fl: Merge, x: number, z: number, s: number, r: () => number, apples = false) {
+  m.add(new THREE.CylinderGeometry(0.16, 0.26, 1, 7), PALETTE.woodDark, [x, 1.1 * s, z], [0, 0, 0], [s, 2.2 * s, s])
+  const cols = [PALETTE.leaf, PALETTE.leafLight, '#6db551']
+  const blobs: [number, number, number, number][] = [
+    [0, 3.0, 0, 1.35],
+    [0.8, 2.6, 0.3, 0.95],
+    [-0.75, 2.7, -0.2, 1.0],
+    [0.1, 2.5, -0.8, 0.9],
+    [-0.2, 3.7, 0.2, 0.85],
+  ]
+  for (const [bx, by, bz, br] of blobs) {
+    const k = br * s * (0.9 + r() * 0.2)
+    m.add(SPH, cols[Math.floor(r() * 3)], [x + bx * s, by * s, z + bz * s], [0, r() * 3, 0], [k, k * 0.9, k])
+  }
+  if (apples) for (let i = 0; i < 6; i++) {
+    const a = r() * Math.PI * 2
+    fl.add(SPH, PALETTE.tomato, [x + Math.sin(a) * 1.25 * s, (2.5 + r() * 0.9) * s, z + Math.cos(a) * 1.25 * s], [0, 0, 0], 0.11 * s)
+  }
+}
+function pine(m: Merge, x: number, z: number, s: number) {
+  m.add(cylGeo(6), PALETTE.woodDark, [x, 0.5 * s, z], [0, 0, 0], [0.18 * s, 1 * s, 0.18 * s])
+  const col = ['#4f9a4a', '#5aa346', '#4a8f45']
+  for (let i = 0; i < 3; i++) m.add(CONE, col[i], [x, (1.6 + i * 1.05) * s, z], [0, i, 0], [(1.45 - i * 0.33) * s, (1.9 - i * 0.2) * s, (1.45 - i * 0.33) * s])
+}
+function bush(m: Merge, fl: Merge, x: number, z: number, s: number, r: () => number) {
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + r()
+    const d = i === 0 ? 0 : 0.55 * s
+    const k = (i === 0 ? 0.85 : 0.6 + r() * 0.15) * s
+    m.add(SPH, i % 2 ? PALETTE.leafLight : '#68b04f', [x + Math.sin(a) * d, k * 0.7, z + Math.cos(a) * d], [0, 0, 0], [k, k * 0.85, k])
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = r() * Math.PI * 2
+    fl.add(SPH, [PALETTE.pink, '#fff', PALETTE.sun][i], [x + Math.sin(a) * 0.8 * s, (0.7 + r() * 0.4) * s, z + Math.cos(a) * 0.8 * s], [0, 0, 0], 0.08)
+  }
+}
+function gear(m: Merge, col: string, p: V3, rad: number, rot: V3) {
+  const g = new Merge()
+  g.cyl(col, [0, 0, 0], rad, rad * 0.4, [0, 0, 0], 12)
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2
+    g.box(col, [Math.sin(a) * rad * 1.08, 0, Math.cos(a) * rad * 1.08], [rad * 0.35, rad * 0.4, rad * 0.35], [0, a, 0])
+  }
+  const geo = g.build()!
+  m.add(geo, null, p, rot)
+}
+/** Cartoon junk pile: tyres, crates, cans and a gear. */
+function junk(m: Merge, x: number, z: number, s: number, r: () => number) {
+  const cans = [PALETTE.tomato, PALETTE.sky, PALETTE.sun, PALETTE.pink, '#f4ead2']
+  m.add(TORUS, '#4b4650', [x - 0.5 * s, 0.25 * s, z + 0.2 * s], [Math.PI / 2, 0, 0], [0.55 * s, 0.55 * s, 0.55 * s])
+  m.add(TORUS, '#57515c', [x - 0.45 * s, 0.68 * s, z + 0.15 * s], [Math.PI / 2 + 0.15, 0, 0.1], [0.52 * s, 0.52 * s, 0.55 * s])
+  m.box(PALETTE.wood, [x + 0.55 * s, 0.4 * s, z - 0.3 * s], [0.8 * s, 0.8 * s, 0.8 * s], [0, r(), 0])
+  m.box('#d7a66e', [x + 0.55 * s, 0.4 * s, z - 0.3 * s], [0.84 * s, 0.14 * s, 0.84 * s], [0, r(), 0])
+  m.box(PALETTE.woodDark, [x + 0.4 * s, 1.05 * s, z - 0.2 * s], [0.5 * s, 0.5 * s, 0.5 * s], [0, r() * 2, 0])
+  for (let i = 0; i < 3; i++) {
+    const a = r() * Math.PI * 2
+    m.cyl(cans[Math.floor(r() * cans.length)], [x + Math.sin(a) * 1.0 * s, 0.22 * s, z + Math.cos(a) * 1.0 * s], 0.18 * s, 0.44 * s, i === 2 ? [Math.PI / 2, a, 0] : [0, 0, 0], 10)
+  }
+  gear(m, PALETTE.sun, [x + 0.1 * s, 0.32 * s, z + 0.9 * s], 0.38 * s, [0.5, r(), 0.2])
+}
 
-    // ---------- crane (silhouette over the back corner) ----------
-    {
-      const bx = -15
-      const bz = -13.6
-      const H = 17
-      const s = 0.85
-      const corners: [number, number][] = [[-s, -s], [s, -s], [s, s], [-s, s]]
-      const col = '#b8661f'
-      for (const [cx, cz] of corners) metal.beam(col, [bx + cx, 0, bz + cz], [bx + cx * 0.7, H, bz + cz * 0.7], 0.14)
-      for (let y = 0; y < H - 0.5; y += 1.7) {
-        for (let k = 0; k < 4; k++) {
-          const [ax, az] = corners[k]
-          const [cx, cz] = corners[(k + 1) % 4]
-          const t0 = 1 - (0.3 * y) / H
-          const t1 = 1 - (0.3 * (y + 1.7)) / H
-          metal.beam(col, [bx + ax * t0, y, bz + az * t0], [bx + cx * t1, y + 1.7, bz + cz * t1], 0.06)
-        }
-      }
-      // cab + boom pointing over the yard
-      solid.box('#3a332b', [bx, H + 0.7, bz], [2, 1.4, 1.8])
-      glow.box('#ffcf8a', [bx + 0.6, H + 0.8, bz + 0.91], [0.8, 0.6, 0.02])
-      const dir = new THREE.Vector2(0.62, 0.55).normalize()
-      const tip: V3 = [bx + dir.x * 15, H + 1.6, bz + dir.y * 15]
-      const back: V3 = [bx - dir.x * 5, H + 1.6, bz - dir.y * 5]
-      metal.beam(col, [bx, H + 1.5, bz], tip, 0.36)
-      metal.beam(col, [bx, H + 1.5, bz], back, 0.36)
-      metal.beam(col, [bx, H + 4.2, bz], tip, 0.06)
-      metal.beam(col, [bx, H + 4.2, bz], back, 0.06)
-      metal.beam(col, [bx, H + 1.4, bz], [bx, H + 4.3, bz], 0.2)
-      solid.box('#2a2622', [back[0], H + 0.9, back[2]], [1.6, 1.6, 1.6])
-      // hanging magnet over the barrel stack
-      const mx = bx + dir.x * 11
-      const mz = bz + dir.y * 11
-      metal.beam('#222', [mx, H + 1.6, mz], [mx, 8.2, mz], 0.03, true)
-      metal.cyl('#3d3a36', [mx, 7.9, mz], 1.1, 0.6, [0, 0, 0], 16)
-      glow.cyl(PALETTE.orange, [mx, 7.58, mz], 0.75, 0.04, [0, 0, 0], 16)
-    }
+function buildMeadow() {
+  const M = new Merge() // outlined
+  const F = new Merge() // small bits, no outline
+  const r = rng(42)
 
-    // ---------- live billboard scaffold ----------
-    {
-      const z = ZONE_BY_ID.live
-      const [x0, z0] = z.pos
-      for (const lx of [-3.4, 0, 3.4]) {
-        for (const lz of [-0.55, 0.55]) metal.cyl('#6b625a', [x0 + lx, 1.9, z0 + lz], 0.08, 3.8, [0, 0, 0], 6)
-        metal.beam('#6b625a', [x0 + lx, 0.2, z0 - 0.55], [x0 + lx, 3.6, z0 + 0.55], 0.05, true)
-        metal.beam('#6b625a', [x0 + lx, 0.2, z0 + 0.55], [x0 + lx, 3.6, z0 - 0.55], 0.05, true)
-        blob(x0 + lx, z0, 2.2)
-      }
-      for (const y of [1.3, 2.6]) for (const lz of [-0.55, 0.55]) metal.beam('#6b625a', [x0 - 3.4, y, z0 + lz], [x0 + 3.4, y, z0 + lz], 0.05, true)
-      solid.box('#2a2724', [x0, 3.8, z0], [8.9, 0.16, 1.7]) // deck
-      // handrail
-      metal.beam('#8a7f73', [x0 - 4.4, 4.6, z0 + 0.8], [x0 + 4.4, 4.6, z0 + 0.8], 0.05, true)
-      solid.box('#1d1b19', [x0, SCREEN.center[1], z0], [SCREEN.w + 0.5, SCREEN.h + 0.5, 0.45]) // frame
-      solid.box('#141210', [x0, SCREEN.center[1] + SCREEN.h / 2 + 0.55, z0], [3.2, 0.7, 0.3]) // header
-      glow.box(PALETTE.orange, [x0, SCREEN.center[1] + SCREEN.h / 2 + 0.55, z0 + 0.16], [3.0, 0.08, 0.02])
-      // top flood lights aimed down at the screen
-      for (const lx of [-3, -1, 1, 3]) {
-        solid.box('#222', [x0 + lx, SCREEN.center[1] + SCREEN.h / 2 + 0.35, z0 + 0.6], [0.45, 0.25, 0.35], [0.5, 0, 0])
-        glow.box('#ffe2b8', [x0 + lx, SCREEN.center[1] + SCREEN.h / 2 + 0.24, z0 + 0.76], [0.36, 0.04, 0.2], [0.5, 0, 0])
-      }
-      pool(x0, z0 + 3.2, 6.5, PALETTE.orange, 0.32)
-    }
+  // ---------- fence: posts and two cream rails ----------
+  const posts = 76
+  for (let i = 0; i < posts; i++) {
+    const a0 = (i / posts) * Math.PI * 2
+    const a1 = ((i + 1) / posts) * Math.PI * 2
+    const gate = (a: number) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.11
+    const p0: V3 = [Math.sin(a0) * FENCE_R, 0, Math.cos(a0) * FENCE_R]
+    if (!gate(a0) || Math.abs(Math.atan2(Math.sin(a0), Math.cos(a0))) > 0.07) M.box(PALETTE.woodDark, [p0[0], 0.75, p0[2]], [0.2, 1.5, 0.2], [0, a0, 0])
+    if (gate((a0 + a1) / 2)) continue
+    const p1: V3 = [Math.sin(a1) * FENCE_R, 0, Math.cos(a1) * FENCE_R]
+    for (const y of [0.62, 1.15]) M.beam('#f4ead2', [p0[0], y, p0[2]], [p1[0], y, p1[2]], 0.11)
+  }
+  // gate arch
+  for (const sgn of [-1, 1]) {
+    const a = sgn * 0.085
+    M.box(PALETTE.wood, [Math.sin(a) * FENCE_R, 1.6, Math.cos(a) * FENCE_R], [0.36, 3.2, 0.36])
+  }
+  M.box(PALETTE.wood, [0, 3.25, FENCE_R], [4.2, 0.42, 0.42])
 
-    // ---------- snack heap with a hopper and glowing chute ----------
-    {
-      const z = ZONE_BY_ID.snack
-      const f = facing(z.pos[0], z.pos[1])
-      const ico = new THREE.IcosahedronGeometry(1, 1)
-      for (let i = 0; i < 7; i++) {
-        const a = (i / 7) * Math.PI * 2
-        const d = i === 0 ? 0 : 1.3
-        solid.add(ico, ['#3a3029', '#2e2a26', '#45362a'][i % 3], f.p(Math.cos(a) * d, 0.2, Math.sin(a) * d - 0.4), [r(), r(), r()], [1.5 + r() * 0.5, 1.1 + (i === 0 ? 0.6 : 0), 1.5 + r() * 0.4])
-      }
-      const bright = ['#d23b2f', '#2f7bd2', '#f2c230', '#3fae5a', '#e8e2d6', '#ff7a1a', '#7a3fd2', '#3be2ff', '#ff5d8f']
-      for (let i = 0; i < 70; i++) {
-        const a = r() * Math.PI * 2
-        const d = Math.sqrt(r()) * 2.3
-        const h = 1.85 * (1 - (d / 2.5) ** 1.6) + 0.15
-        const c = bright[Math.floor(r() * bright.length)]
-        const p = f.p(Math.cos(a) * d, h, Math.sin(a) * d - 0.4)
-        const rot: V3 = [r() * 3, r() * 3, r() * 3]
-        if (r() > 0.5) solid.box(c, p, [0.25 + r() * 0.35, 0.12 + r() * 0.25, 0.2 + r() * 0.3], rot)
-        else solid.cyl(c, p, 0.08 + r() * 0.1, 0.3 + r() * 0.3, rot, 8)
-      }
-      // hopper on legs behind the heap
-      const hp = f.p(0, 3.6, -1.9)
-      for (const [lx, lz] of [[-0.9, -0.9], [0.9, -0.9], [0.9, 0.9], [-0.9, 0.9]]) metal.beam('#6a5a48', f.p(lx, 0, -1.9 + lz), f.p(lx * 0.8, 3.4, -1.9 + lz * 0.8), 0.12)
-      metal.add(new THREE.CylinderGeometry(1.35, 0.45, 1.6, 4, 1, true), '#7c4b2a', hp, [0, f.a + Math.PI / 4, 0])
-      metal.add(new THREE.CylinderGeometry(1.35, 0.45, 1.6, 4, 1, true), '#4a3020', hp, [0, f.a + Math.PI / 4, 0], [0.97, 0.99, 0.97])
-      // chute from hopper down to the front of the heap
-      const a0 = new THREE.Vector3(...f.p(0, 2.7, -1.6))
-      const a1 = new THREE.Vector3(...f.p(0, 0.35, 2.4))
-      const mid = a0.clone().lerp(a1, 0.5)
-      const len = a0.distanceTo(a1)
-      const pitch = Math.atan2(a0.y - a1.y, Math.hypot(a1.x - a0.x, a1.z - a0.z))
-      metal.box('#8a5a32', [mid.x, mid.y, mid.z], [0.9, 0.08, len], [pitch, f.a, 0])
-      glow.box(PALETTE.amber, [mid.x, mid.y + 0.05, mid.z], [0.34, 0.02, len * 0.96], [pitch, f.a, 0])
-      for (const s of [-1, 1]) {
-        const off = new THREE.Vector3(Math.cos(f.a) * 0.45 * s, 0.15, -Math.sin(f.a) * 0.45 * s)
-        metal.box('#6a4428', [mid.x + off.x, mid.y + off.y, mid.z + off.z], [0.06, 0.32, len], [pitch, f.a, 0])
-      }
-      // glowing mouth
-      glow.add(new THREE.TorusGeometry(0.55, 0.06, 6, 20), PALETTE.amber, [a1.x, 0.4, a1.z], [0, f.a, 0])
-      blob(z.pos[0], z.pos[1], 7)
-    }
+  // ---------- nest in the plaza ----------
+  M.cyl(PALETTE.wood, [0, 0, 0], NEST_R, 0.12, [0, 0, 0], 32)
+  M.cyl('#d7a66e', [0, 0.062, 0], NEST_R - 0.25, 0.01, [0, 0, 0], 32)
+  M.add(new THREE.TorusGeometry(NEST_R - 0.05, 0.16, 6, 28), '#e7c16c', [0, 0.1, 0], [-Math.PI / 2, 0, 0])
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * Math.PI * 2
+    F.box('#c99a45', [Math.sin(a) * (NEST_R - 0.05), 0.2, Math.cos(a) * (NEST_R - 0.05)], [0.04, 0.04, 0.5], [0.3, a + 0.6, 0])
+  }
 
-    // ---------- charging dock: pylon, pad, post ----------
-    {
-      const z = ZONE_BY_ID.charge
-      const f = CHARGE.f
-      const H = 10
-      const legs: [number, number][] = [[-1.1, -1.1], [1.1, -1.1], [1.1, 1.1], [-1.1, 1.1]]
-      for (const [lx, lz] of legs) metal.beam('#8c939a', f.p(lx, 0, lz), f.p(lx * 0.18, H, lz * 0.18), 0.12)
-      for (let y = 0; y < H - 1; y += 1.4) {
-        const k0 = 1 - (0.82 * y) / H
-        const k1 = 1 - (0.82 * (y + 1.4)) / H
-        for (let i = 0; i < 4; i++) {
-          const [ax, az] = legs[i]
-          const [bx2, bz2] = legs[(i + 1) % 4]
-          metal.beam('#8c939a', f.p(ax * k0, y, az * k0), f.p(bx2 * k1, y + 1.4, bz2 * k1), 0.05)
-        }
-      }
-      for (const [y, w] of [[7.2, 2.6], [8.8, 1.8]] as [number, number][]) {
-        metal.beam('#8c939a', f.p(-w, y, 0), f.p(w, y, 0), 0.14)
-        for (const s of [-1, 1]) {
-          for (let k = 0; k < 3; k++) solid.cyl('#d9e6ea', f.p(s * w, y - 0.18 - k * 0.16, 0), 0.13 - k * 0.01, 0.08, [0, 0, 0], 10)
-          glow.add(new THREE.SphereGeometry(0.11, 10, 8), PALETTE.cyan, f.p(s * w, y - 0.7, 0))
-        }
-      }
-      glow.add(new THREE.SphereGeometry(0.18, 12, 8), PALETTE.cyan, f.p(0, H + 0.2, 0))
-      // cable: from the pylon base, along the ground, up the charge post
-      const [px, pz] = STANDS.charge
-      const toPad = new THREE.Vector2(px - z.pos[0], pz - z.pos[1]).normalize()
-      const postX = px + toPad.y * 1.9
-      const postZ = pz - toPad.x * 1.9
-      const curve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(...f.p(0.6, 6.8, 0)),
-        new THREE.Vector3(...f.p(0.9, 3.5, 0.7)),
-        new THREE.Vector3(...f.p(1.2, 0.12, 1.4)),
-        new THREE.Vector3((z.pos[0] + postX) / 2, 0.1, (z.pos[1] + postZ) / 2),
-        new THREE.Vector3(postX, 0.1, postZ),
-        new THREE.Vector3(postX, 1.2, postZ),
-      ])
-      solid.add(new THREE.TubeGeometry(curve, 48, 0.07, 6, false), '#151515')
-      solid.box('#2a2d31', [postX, 1.1, postZ], [0.55, 2.2, 0.55])
-      glow.box(PALETTE.cyan, [postX + toPad.x * 0.28, 1.55, postZ + toPad.y * 0.28], [0.34, 0.5, 0.34])
-      // pad the bot parks on
-      metal.cyl('#34383c', [px, 0.04, pz], 1.6, 0.08, [0, 0, 0], 32)
-      glow.add(new THREE.TorusGeometry(1.25, 0.04, 4, 40), PALETTE.cyan, [px, 0.09, pz], [-Math.PI / 2, 0, 0])
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2
-        glow.box(PALETTE.cyan, [px + Math.sin(a) * 0.9, 0.09, pz + Math.cos(a) * 0.9], [0.06, 0.01, 0.22], [0, a, 0])
-      }
-      pool(px, pz, 4.5, PALETTE.cyan, 0.35)
-      blob(z.pos[0], z.pos[1], 4)
-    }
+  // ---------- trees, pines, bushes inside ----------
+  TREES.forEach(([x, z, s], i) => tree(M, F, x, z, s, r, i % 2 === 0))
+  PINES.forEach(([x, z, s]) => pine(M, x, z, s))
+  BUSHES.forEach(([x, z, s]) => bush(M, F, x, z, s, r))
+  JUNK.forEach(([x, z, s]) => junk(M, x, z, s, r))
 
-    // ---------- play pad: platform, ramp, trampoline ----------
-    {
-      const z = ZONE_BY_ID.play
-      const f = PLAY.f
-      solid.box('#2c2a28', f.p(0, 0.5, -0.3), [4.6, 1, 4], [0, f.a, 0])
-      hazard.box('#fff', f.p(0, 0.5, 1.71), [4.6, 0.3, 0.02], [0, f.a, 0])
-      hazard.box('#fff', f.p(0, 0.5, -2.31), [4.6, 0.3, 0.02], [0, f.a, 0])
-      // ramp down towards the plaza
-      const rampLen = 2.6
-      const rampAng = Math.atan2(1, rampLen)
-      solid.box('#3a352f', f.p(-1.3, 0.5, 1.7 + rampLen / 2 - 0.05), [1.6, 0.12, Math.hypot(rampLen, 1)], [rampAng, f.a, 0])
-      glow.box(PALETTE.pink, f.p(-1.3, 0.57, 1.7 + rampLen / 2 - 0.05), [0.08, 0.02, Math.hypot(rampLen, 1) * 0.95], [rampAng, f.a, 0])
-      // trampoline
-      const tp = PLAY.tramp
-      metal.cyl('#5a5048', [tp[0], 1.25, tp[2]], 1.35, 0.5, [0, 0, 0], 24)
-      solid.cyl('#ff5d8f', [tp[0], 1.51, tp[2]], 1.15, 0.03, [0, 0, 0], 24)
-      glow.add(new THREE.TorusGeometry(1.32, 0.04, 4, 32), PALETTE.pink, [tp[0], 1.52, tp[2]], [-Math.PI / 2, 0, 0])
-      // corner posts with pink lights
-      for (const [lx, lz] of [[-2.2, -2.2], [2.2, -2.2], [2.2, 1.6], [-2.2, 1.6]]) {
-        metal.cyl('#5d564f', f.p(lx, 1.9, lz), 0.07, 1.8, [0, 0, 0], 6)
-        glow.add(new THREE.SphereGeometry(0.13, 10, 8), PALETTE.pink, f.p(lx, 2.85, lz))
-      }
-      pool(z.pos[0], z.pos[1], 5, PALETTE.pink, 0.3)
-      blob(z.pos[0], z.pos[1], 6.5)
-    }
+  // ---------- pond with lily pads ----------
+  M.cyl('#7fb0d0', [POND.x, 0.0, POND.z], POND.r + 0.3, 0.1, [0, 0, 0], 28)
+  M.cyl(PALETTE.sky, [POND.x, 0.03, POND.z], POND.r, 0.1, [0, 0, 0], 28)
+  for (let i = 0; i < 4; i++) {
+    const a = r() * Math.PI * 2
+    F.cyl('#5aa346', [POND.x + Math.sin(a) * 1.4, 0.1, POND.z + Math.cos(a) * 1.4], 0.32, 0.02, [0, 0, 0], 10)
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2
+    M.add(SPH, '#cdbfa6', [POND.x + Math.sin(a) * (POND.r + 0.35), 0.12, POND.z + Math.cos(a) * (POND.r + 0.35)], [0, a, 0], [0.38, 0.22, 0.3])
+  }
 
-    // ---------- hall of bots podium ----------
-    {
-      const z = ZONE_BY_ID.leaderboard
-      const f = PODIUM.f
-      const tops = ['#d9a640', '#a8b0b6', '#b0703a']
-      PODIUM.spots.forEach((s, i) => {
-        solid.box('#2b2825', f.p(s.lx, s.h / 2, 0), [1.6, s.h, 1.6], [0, f.a, 0])
-        metal.box(tops[i], f.p(s.lx, s.h + 0.03, 0), [1.66, 0.06, 1.66], [0, f.a, 0])
-        glow.box(tops[i], f.p(s.lx, s.h - 0.15, 0.81), [0.5, 0.06, 0.02], [0, f.a, 0])
-      })
-      // arch behind
-      for (const s of [-1, 1]) metal.box('#3b3530', f.p(s * 3.1, 2.6, -1.3), [0.3, 5.2, 0.3], [0, f.a, 0])
-      metal.box('#3b3530', f.p(0, 5.3, -1.3), [6.6, 0.35, 0.35], [0, f.a, 0])
-      for (let i = 0; i < 11; i++) glow.add(new THREE.SphereGeometry(0.08, 8, 6), i % 2 ? PALETTE.gold : '#fff0cf', f.p(-2.9 + i * 0.58, 5.1, -1.12))
-      pool(z.pos[0], z.pos[1], 5, PALETTE.gold, 0.28)
-      blob(z.pos[0], z.pos[1], 5.5)
-    }
+  // ---------- forest + hills + cliffs outside the fence ----------
+  const free = (x: number, z: number, rad: number) => Math.hypot(x, z - 26) > 5 && OBSTACLES.every((o) => Math.hypot(x - o.x, z - o.z) > o.r + rad)
+  for (let i = 0; i < 70; i++) {
+    const a = r() * Math.PI * 2
+    const d = FENCE_R + 2.2 + r() * 13
+    const x = Math.sin(a) * d
+    const z = Math.cos(a) * d
+    if (!free(x, z, 1.5)) continue
+    const s = 0.9 + r() * 0.6
+    if (r() > 0.45) tree(M, F, x, z, s, r, r() > 0.7)
+    else pine(M, x, z, s * 1.1)
+    if (r() > 0.6) bush(M, F, x + 1.8, z + 0.6, 0.8, r)
+  }
+  // rolling hills
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + r() * 0.2
+    const d = 42 + r() * 8
+    M.add(SPH, i % 2 ? '#7ab95e' : '#86c266', [Math.sin(a) * d, -2, Math.cos(a) * d], [0, a, 0], [10 + r() * 6, 6 + r() * 4, 7])
+  }
+  // low tan cliffs with green caps
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * Math.PI * 2
+    const d = 58 + r() * 6
+    const h = 5 + r() * 4
+    const w = 7 + r() * 3
+    const x = Math.sin(a) * d
+    const z = Math.cos(a) * d
+    M.add(new THREE.CylinderGeometry(w, w * 1.12, h, 7), i % 2 ? PALETTE.rock : '#cfae7e', [x, h / 2 - 0.5, z], [0, r() * 3, 0])
+    M.add(new THREE.CylinderGeometry(w * 1.02, w, 1.1, 7), '#7cbf5a', [x, h, z], [0, r() * 3, 0])
+  }
 
-    // ---------- egg nest in the plaza ----------
-    metal.cyl('#3b352f', [0, 0.03, 0], NEST_R, 0.06, [0, 0, 0], 40)
-    hazard.add(new THREE.CylinderGeometry(NEST_R + 0.01, NEST_R + 0.01, 0.07, 40, 1, true), '#fff', [0, 0.035, 0])
-    pool(0, 0, 3.2, PALETTE.amber, 0.5)
-
-    // ---------- lamps: string lights between them ----------
-    const pts = LAMPS.map(([x, z]) => new THREE.Vector3(x, 7.4, z))
-    const wire: number[] = []
-    const bulbs = new Merge()
-    const bulbGeo = new THREE.IcosahedronGeometry(0.075, 1)
-    const bulbColors = ['#ffcf7a', '#ffe9c4', '#ffb347', '#ffcf7a', PALETTE.cyan, '#ffe9c4', PALETTE.pink]
-    let bi = 0
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[i]
-      const b = pts[(i + 1) % pts.length]
-      const N = 18
-      let prev = a.clone()
-      for (let k = 1; k <= N; k++) {
-        const t = k / N
-        const p = a.clone().lerp(b, t)
-        p.y -= Math.sin(t * Math.PI) * 1.0
-        wire.push(prev.x, prev.y, prev.z, p.x, p.y, p.z)
-        prev = p
-        if (k < N && k % 2 === 0) bulbs.add(bulbGeo, bulbColors[bi++ % bulbColors.length], [p.x, p.y - 0.1, p.z])
-      }
+  // ---------- landmarks ----------
+  // snack stall with a striped awning and a junk heap
+  {
+    const f = facing(...ZONE_BY_ID.snack.pos)
+    const rot: V3 = [0, f.a, 0]
+    M.box(PALETTE.wood, f.p(0, 0.6, -0.2), [3, 1.2, 1.3], rot)
+    M.box('#d7a66e', f.p(0, 1.24, -0.1), [3.2, 0.12, 1.5], rot)
+    M.box(PALETTE.tomato, f.p(0, 0.62, 0.47), [2.6, 0.5, 0.04], rot)
+    for (const [lx, lz] of [[-1.45, -0.8], [1.45, -0.8], [-1.45, 0.4], [1.45, 0.4]]) M.box(PALETTE.woodDark, f.p(lx, 1.5, lz), [0.16, 3, 0.16], rot)
+    const N = 7
+    for (let i = 0; i < N; i++) {
+      const lx = -1.65 + (i + 0.5) * (3.3 / N)
+      M.box(i % 2 ? '#fbf3dc' : PALETTE.tomato, f.p(lx, 3.0, -0.15), [3.3 / N, 0.1, 1.9], [0.32, f.a, 0])
+      // scalloped hem
+      M.add(SPH, i % 2 ? '#fbf3dc' : PALETTE.tomato, f.p(lx, 2.66, 0.8), [0, f.a, 0], [3.3 / N / 2, 0.2, 0.06])
     }
-    for (const [x, z] of LAMPS) {
-      pool(x, z, 4.6, PALETTE.sodium, 0.42)
-      blob(x, z, 1.4)
-    }
-
-    // ---------- scrap around the edge (procedural sheets, pipes, beams) ----------
-    for (let i = 0; i < 46; i++) {
+    // snacks on the counter
+    for (let i = 0; i < 4; i++) F.cyl([PALETTE.sun, PALETTE.sky, PALETTE.pink, PALETTE.tomato][i], f.p(-1 + i * 0.66, 1.45, -0.1), 0.14, 0.32, [0, 0, 0], 10)
+    const jp = f.p(-2.6, 0, -0.6)
+    junk(M, jp[0], jp[2], 0.85, r)
+    // a bigger heap behind
+    for (let i = 0; i < 9; i++) {
       const a = r() * Math.PI * 2
-      const d = 17.9 + r() * 2
-      const x = Math.sin(a) * d
-      const z = Math.cos(a) * d
-      if (Math.abs(a - Math.PI * 2) < 0.2 || a < 0.2) continue // keep gate clear
-      const k = r()
-      if (k < 0.35) metal.cyl(['#5b4b3c', '#47505a', '#6a3a22'][i % 3], [x, 0.35, z], 0.32, 2.4 + r() * 2, [Math.PI / 2, a + (r() - 0.5), 0], 10)
-      else if (k < 0.65) solid.box(['#4a3a2c', '#3c4446', '#5a3220', '#2f3a33'][i % 4], [x, 0.06 + r() * 0.3, z], [1.4 + r(), 0.08, 1 + r()], [(r() - 0.5) * 0.5, r() * 3, (r() - 0.5) * 0.5])
-      else metal.beam('#5d5650', [x, 0.1, z], [x + (r() - 0.5) * 2, 0.6 + r(), z + (r() - 0.5) * 2], 0.16)
-      blob(x, z, 2.2)
+      const d = r() * 1.2
+      const p = f.p(1.8 + Math.sin(a) * d, 0, -1.6 + Math.cos(a) * d)
+      if (i % 3 === 0) M.add(TORUS, '#4b4650', [p[0], 0.25 + r() * 0.3, p[2]], [Math.PI / 2 + r() * 0.4, 0, r()], 0.45)
+      else if (i % 3 === 1) M.box([PALETTE.wood, '#d7a66e', PALETTE.sky][i % 3], [p[0], 0.35, p[2]], [0.7, 0.7, 0.7], [0, r() * 3, r() * 0.3])
+      else gear(M, PALETTE.sun, [p[0], 0.25, p[2]], 0.3, [r(), r(), r()])
     }
-    // covered car blob
-    blob(COVERED_CAR.x, COVERED_CAR.z, 4.5, 11, -COVERED_CAR.rot)
-    // zone slabs get a faint coloured pool so each place reads at a glance
-    for (const z of ZONES) if (z.id === 'snack') pool(STANDS.snack[0], STANDS.snack[1], 4.2, PALETTE.amber, 0.25)
+  }
 
-    const wireGeo = new THREE.BufferGeometry()
-    wireGeo.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3))
-    return {
-      solid: solid.build(), metal: metal.build(), glow: glow.build(), hazard: hazard.build(), blobs: blobs.build(),
-      pools: pools.build(), fence: fence.build(), bulbs: bulbs.build(), wire: wireGeo,
+  // charging pole with a battery sign and a big plug on a cable
+  {
+    const f = CHARGE.f
+    const rot: V3 = [0, f.a, 0]
+    M.cyl('#f4ead2', f.p(0, 2.3, 0), 0.2, 4.6, [0, 0, 0], 10)
+    for (const y of [1.0, 2.2, 3.4]) M.cyl(PALETTE.sky, f.p(0, y, 0), 0.23, 0.25, [0, 0, 0], 10)
+    M.cyl(PALETTE.woodDark, f.p(0, 0.15, 0), 0.6, 0.3, [0, 0, 0], 12)
+    // battery
+    M.box('#fbf3dc', f.p(0, 5.4, 0), [1.4, 1.9, 0.5], rot)
+    M.box(PALETTE.sky, f.p(0, 6.48, 0), [0.6, 0.26, 0.36], rot)
+    for (let i = 0; i < 3; i++) M.box(i === 2 ? '#a8d98c' : PALETTE.leafLight, f.p(0, 4.85 + i * 0.52, 0.26), [1.0, 0.38, 0.06], rot)
+    // cable to the plug next to the pad
+    const [px, pz] = STANDS.charge
+    const to = new THREE.Vector2(px - ZONE_BY_ID.charge.pos[0], pz - ZONE_BY_ID.charge.pos[1]).normalize()
+    const plugX = px + to.y * 1.9
+    const plugZ = pz - to.x * 1.9
+    const base = f.p(0.25, 0.9, 0.15)
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(...base),
+      new THREE.Vector3(base[0] + to.x * 0.6, 0.12, base[2] + to.y * 0.6),
+      new THREE.Vector3((base[0] + plugX) / 2 + to.y * 0.8, 0.12, (base[2] + plugZ) / 2 - to.x * 0.8),
+      new THREE.Vector3(plugX, 0.12, plugZ),
+    ])
+    M.add(new THREE.TubeGeometry(curve, 40, 0.09, 6, false), '#3d3a44')
+    const pa = Math.atan2(to.x, to.y)
+    M.box(PALETTE.tomato, [plugX, 0.35, plugZ], [0.7, 0.6, 0.8], [0, pa, 0])
+    for (const s of [-1, 1]) M.box('#e8e2d6', [plugX + Math.cos(pa) * 0.17 * s + Math.sin(pa) * 0.55, 0.4, plugZ - Math.sin(pa) * 0.17 * s + Math.cos(pa) * 0.55], [0.08, 0.16, 0.36], [0, pa, 0])
+    // pad the bot parks on
+    M.cyl(PALETTE.sky, [px, 0.04, pz], 1.55, 0.08, [0, 0, 0], 32)
+    M.cyl('#bfe0f4', [px, 0.085, pz], 1.15, 0.02, [0, 0, 0], 32)
+  }
+
+  // play pad with a ramp and cones
+  {
+    const f = PLAY.f
+    const z = ZONE_BY_ID.play
+    M.cyl('#fbf3dc', [z.pos[0], 0.12, z.pos[1]], 2.4, 0.24, [0, 0, 0], 28)
+    M.cyl(PALETTE.pink, [z.pos[0], 0.26, z.pos[1]], 2.15, 0.06, [0, 0, 0], 28)
+    const rampLen = 2.4
+    const rampAng = Math.atan2(0.7, rampLen)
+    M.box(PALETTE.sun, f.p(-1.0, 0.3, -0.6), [1.5, 0.12, Math.hypot(rampLen, 0.7)], [rampAng, f.a, 0])
+    M.box(PALETTE.wood, f.p(-1.0, 0.36, -1.75), [1.5, 0.72, 0.12], [0, f.a, 0])
+    for (const lx of [-2.6, 2.4]) {
+      const p = f.p(lx, 0, 1.2)
+      M.add(CONE, PALETTE.tomato, [p[0], 0.45, p[2]], [0, 0, 0], [0.28, 0.9, 0.28])
+      F.cyl('#fbf3dc', [p[0], 0.5, p[2]], 0.17, 0.12, [0, 0, 0], 9)
+      M.box(PALETTE.tomato, [p[0], 0.04, p[2]], [0.6, 0.08, 0.6])
     }
+  }
+
+  // wooden billboard on posts
+  {
+    const [x0, z0] = ZONE_BY_ID.live.pos
+    const [, cy] = SCREEN.center
+    for (const lx of [-3.85, 3.85]) {
+      M.box(PALETTE.woodDark, [x0 + lx, 3.6, z0], [0.4, 7.2, 0.4])
+      M.beam(PALETTE.woodDark, [x0 + lx, 0, z0 - 1.4], [x0 + lx, 3.2, z0 - 0.05], 0.22)
+    }
+    M.box(PALETTE.wood, [x0, cy, z0], [SCREEN.w + 0.7, SCREEN.h + 0.7, 0.3])
+    M.box('#d7a66e', [x0, cy + SCREEN.h / 2 + 0.5, z0 + 0.05], [SCREEN.w + 1.2, 0.3, 0.6])
+    M.box('#d7a66e', [x0, cy - SCREEN.h / 2 - 0.45, z0 + 0.05], [SCREEN.w + 1.0, 0.24, 0.6])
+  }
+
+  // hall of bots: wooden stage, three podium blocks and a bunting arch
+  {
+    const f = PODIUM.f
+    const rot: V3 = [0, f.a, 0]
+    M.box(PALETTE.wood, f.p(0, 0.25, -0.2), [6.2, 0.5, 3.4], rot)
+    for (let i = 0; i < 6; i++) F.box('#9b6f45', f.p(-2.6 + i * 1.04, 0.505, -0.2), [0.03, 0.01, 3.3], rot)
+    M.box('#d7a66e', f.p(0, 0.15, 1.75), [3.2, 0.3, 0.7], rot) // front step
+    const tops = [PALETTE.sun, '#cfd8e3', '#e39a5a']
+    PODIUM.spots.forEach((s, i) => {
+      M.box(tops[i], f.p(s.lx, (0.5 + s.h) / 2, 0), [1.5, s.h - 0.5, 1.5], rot)
+      M.box('#fbf3dc', f.p(s.lx, s.h - 0.08, 0), [1.56, 0.12, 1.56], rot)
+    })
+    for (const sx of [-1, 1]) M.box(PALETTE.woodDark, f.p(sx * 3.0, 2.4, -1.6), [0.3, 4.8, 0.3], rot)
+    M.box(PALETTE.wood, f.p(0, 4.7, -1.6), [6.5, 0.34, 0.34], rot)
+    const flags = [PALETTE.tomato, PALETTE.sun, PALETTE.sky, PALETTE.pink, PALETTE.leafLight]
+    const tri = new THREE.ConeGeometry(0.22, 0.45, 3)
+    for (let i = 0; i < 11; i++) {
+      const lx = -2.6 + i * 0.52
+      const sag = Math.sin((i / 10) * Math.PI) * 0.35
+      F.add(tri, flags[i % 5], f.p(lx, 4.3 - sag, -1.55), [Math.PI, f.a, 0], [1, 1, 0.15])
+    }
+  }
+
+  // signpost in the plaza (boards are drawn by <Signpost/>)
+  M.box(PALETTE.woodDark, [SIGNPOST[0], 1.55, SIGNPOST[1]], [0.22, 3.1, 0.22])
+
+  return { outlined: M.build()!, flat: F.build()! }
+}
+
+/** Instanced grass tufts and tulips, kept off the paths and props. */
+function buildGrass() {
+  const { dirt } = makeGround()
+  const r = rng(8)
+  const blade = new Merge()
+  for (let i = 0; i < 4; i++) blade.add(new THREE.ConeGeometry(0.05, 0.55, 3), null, [Math.sin(i * 1.7) * 0.07, 0.25, Math.cos(i * 1.7) * 0.07], [Math.sin(i * 2.3) * 0.35, i, Math.cos(i * 2.3) * 0.35])
+  const bladeGeo = blade.build()!
+  const tulip = new Merge()
+  tulip.add(new THREE.CylinderGeometry(0.11, 0.06, 0.2, 6), null, [0, 0.42, 0])
+  const tulipGeo = tulip.build()!
+  const stem = new Merge()
+  stem.add(cylGeo(4), null, [0, 0.16, 0], [0, 0, 0], [0.018, 0.34, 0.018])
+  const stemGeo = stem.build()!
+
+  const ok = (x: number, z: number) => dirt(x, z) === 0 && OBSTACLES.every((o) => Math.hypot(x - o.x, z - o.z) > o.r * 0.8) && Math.hypot(x, z) > NEST_R + 0.4 && Math.abs(Math.hypot(x, z) - FENCE_R) > 0.3
+  const m = new THREE.Matrix4()
+  const q = new THREE.Quaternion()
+  const e = new THREE.Euler()
+  const c = new THREE.Color()
+  const G = 2600
+  const grass = new THREE.InstancedMesh(bladeGeo, toonMat({ hole: false }), G)
+  let n = 0
+  for (let k = 0; k < G * 3 && n < G; k++) {
+    const a = r() * Math.PI * 2
+    const d = Math.sqrt(r()) * (FENCE_R + 6)
+    const x = Math.sin(a) * d
+    const z = Math.cos(a) * d
+    if (!ok(x, z)) continue
+    const s = 0.5 + r() * 0.45
+    m.compose(new THREE.Vector3(x, 0, z), q.setFromEuler(e.set(0, r() * 6, 0)), new THREE.Vector3(s, s * (0.7 + r() * 0.5), s))
+    grass.setMatrixAt(n, m)
+    grass.setColorAt(n, c.set(r() > 0.5 ? '#6fae55' : r() > 0.5 ? '#7cbf5a' : '#9bd078'))
+    n++
+  }
+  grass.count = n
+  const T = 420
+  const tulips = new THREE.InstancedMesh(tulipGeo, toonMat({ hole: false }), T)
+  const stems = new THREE.InstancedMesh(stemGeo, toonMat({ color: '#4f9a4a', hole: false }), T)
+  const cols = [PALETTE.tomato, PALETTE.sun, '#a46fd6', '#ffffff', PALETTE.pink]
+  n = 0
+  for (let k = 0; k < T * 4 && n < T; k++) {
+    // flowers come in little patches
+    const a = r() * Math.PI * 2
+    const d = Math.sqrt(r()) * (FENCE_R + 3)
+    const col = cols[Math.floor(r() * cols.length)]
+    for (let j = 0; j < 5 && n < T; j++) {
+      const x = Math.sin(a) * d + (r() - 0.5) * 1.4
+      const z = Math.cos(a) * d + (r() - 0.5) * 1.4
+      if (!ok(x, z)) continue
+      const s = 0.8 + r() * 0.5
+      m.compose(new THREE.Vector3(x, 0, z), q.setFromEuler(e.set((r() - 0.5) * 0.3, r() * 6, (r() - 0.5) * 0.3)), new THREE.Vector3(s, s, s))
+      tulips.setMatrixAt(n, m)
+      stems.setMatrixAt(n, m)
+      tulips.setColorAt(n, c.set(col))
+      n++
+    }
+  }
+  tulips.count = stems.count = n
+  for (const im of [grass, tulips, stems]) {
+    im.computeBoundingSphere()
+    im.raycast = () => {}
+  }
+  return [grass, tulips, stems]
+}
+
+function Meadow() {
+  const group = useMemo(() => {
+    const g = new THREE.Group()
+    const { outlined, flat } = buildMeadow()
+    const o = toonMesh(outlined, { vertexColors: true, outline: 0.03 })
+    o.castShadow = true
+    o.receiveShadow = true
+    g.add(o)
+    const fl = new THREE.Mesh(flat, toonMat({ vertexColors: true }))
+    g.add(fl)
+    for (const im of buildGrass()) g.add(im)
+    g.traverse((c) => {
+      if (c !== g) c.raycast = () => {}
+    })
+    return g
   }, [])
-
-  // bulbs fade out near the camera so they never fill the screen as big blobs
-  const bulbMat = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        vertexColors: true,
-        vertexShader: 'varying vec3 vC; varying float vD; void main(){ vC = color; vec4 mv = modelViewMatrix * vec4(position,1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
-        fragmentShader: 'varying vec3 vC; varying float vD; void main(){ gl_FragColor = vec4(vC * 1.6, smoothstep(3.0, 7.0, vD)); \n#include <colorspace_fragment>\n }',
+  const groundMat = useMemo(() => toonMat({ map: makeGround().tex, hole: false }), [])
+  const farMat = useMemo(() => toonMat({ color: '#8cc66b', hole: false }), [])
+  useEffect(
+    () => () =>
+      group.traverse((c) => {
+        const m = c as THREE.Mesh
+        if (m.isMesh) m.geometry.dispose()
       }),
-    [],
+    [group],
   )
-  const tex = useMemo(() => {
-    const fence = makeFenceTexture()
-    fence.repeat.set(3.2, 3)
-    const stripe = makeStripeTexture()
-    stripe.repeat.set(6, 1)
-    return { ground: makeGroundTexture(), blob: makeBlobTexture(), glow: makeGlowTexture(), fence, stripe }
-  }, [])
-
-  useEffect(() => () => {
-    Object.values(built).forEach((g) => g?.dispose())
-  }, [built])
-
   return (
     <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow material={groundMat}>
         <planeGeometry args={[GROUND_SIZE, GROUND_SIZE]} />
-        <meshStandardMaterial map={tex.ground} roughness={0.93} metalness={0.05} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.03, 0]}>
-        <circleGeometry args={[150, 32]} />
-        <meshStandardMaterial color="#110f0d" roughness={1} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow material={farMat}>
+        <circleGeometry args={[150, 40]} />
       </mesh>
-      {built.solid && (
-        <mesh geometry={built.solid}>
-          <meshStandardMaterial vertexColors roughness={0.82} metalness={0.15} />
-        </mesh>
-      )}
-      {built.metal && (
-        <mesh geometry={built.metal}>
-          <meshStandardMaterial vertexColors roughness={0.5} metalness={0.7} />
-        </mesh>
-      )}
-      {built.glow && (
-        <mesh geometry={built.glow}>
-          <meshBasicMaterial vertexColors toneMapped={false} />
-        </mesh>
-      )}
-      {built.hazard && (
-        <mesh geometry={built.hazard}>
-          <meshStandardMaterial map={tex.stripe} roughness={0.7} metalness={0.2} />
-        </mesh>
-      )}
-      {built.fence && (
-        <mesh geometry={built.fence}>
-          <meshStandardMaterial map={tex.fence} alphaTest={0.45} side={THREE.DoubleSide} color="#8e8579" metalness={0.6} roughness={0.5} />
-        </mesh>
-      )}
-      {built.blobs && (
-        <mesh geometry={built.blobs} renderOrder={1}>
-          <meshBasicMaterial map={tex.blob} transparent depthWrite={false} opacity={0.75} color="#000" />
-        </mesh>
-      )}
-      {built.pools && (
-        <mesh geometry={built.pools} renderOrder={2}>
-          <meshBasicMaterial map={tex.glow} vertexColors transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
-        </mesh>
-      )}
-      {/* soft beam down onto the nest */}
-      <mesh position={[0, 4.5, 0]} renderOrder={3}>
-        <cylinderGeometry args={[0.5, 2.1, 9, 24, 1, true]} />
-        <meshBasicMaterial color={PALETTE.amber} opacity={0.07} transparent depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} toneMapped={false} />
-      </mesh>
-      {built.bulbs && <mesh geometry={built.bulbs} material={bulbMat} renderOrder={3} />}
-      <lineSegments geometry={built.wire}>
-        <lineBasicMaterial color="#0c0a09" />
-      </lineSegments>
+      <primitive object={group} />
     </group>
   )
 }
 
-function CraneBeacon() {
-  const ref = useRef<THREE.MeshBasicMaterial>(null!)
-  useFrame(({ clock }) => {
-    ref.current.opacity = clock.elapsedTime % 1.6 < 0.25 ? 1 : 0.08
-  })
-  return (
-    <mesh position={[-15, 22.3, -13.6]}>
-      <sphereGeometry args={[0.2, 8, 6]} />
-      <meshBasicMaterial ref={ref} color="#ff3b2f" transparent toneMapped={false} fog={false} />
-    </mesh>
-  )
+/** Arrow boards on the plaza signpost, one per zone, in one draw call from a canvas atlas. */
+function Signpost({ ready }: { ready: number }) {
+  const built = useMemo(() => {
+    const W = 512
+    const H = 128
+    const c = document.createElement('canvas')
+    c.width = W
+    const ROWS = ZONES.length * 2
+    c.height = H * ROWS
+    const g = c.getContext('2d')!
+    const m = new Merge()
+    const [px, pz] = SIGNPOST
+    ZONES.forEach((z, i) => {
+      for (const [k, arrow] of [[0, 'right'], [1, 'left']] as const) {
+        const t = makeSignTexture(ZONE_LABEL[z.id], null, { w: W, h: H, arrow })
+        g.drawImage(t.image as HTMLCanvasElement, 0, (i * 2 + k) * H)
+        t.dispose()
+      }
+      const ang = Math.atan2(z.pos[0] - px, z.pos[1] - pz) // direction to the zone
+      const box = BOX.clone()
+      // front face: right-pointing row; back face: left-pointing row (so the tip points at the zone from both sides)
+      const uv = box.attributes.uv
+      const nz = box.attributes.normal
+      for (let k = 0; k < uv.count; k++) {
+        const row = i * 2 + (nz.getZ(k) < -0.5 ? 1 : 0)
+        uv.setY(k, (ROWS - 1 - row + uv.getY(k)) / ROWS)
+      }
+      const len = 1.7
+      const y = 2.85 - i * 0.4
+      // board extends from the post towards the zone; text reads along +x of the box
+      m.add(box, null, [px + Math.sin(ang) * (len * 0.5 + 0.14), y, pz + Math.cos(ang) * (len * 0.5 + 0.14)], [0, ang - Math.PI / 2, 0], [len, 0.34, 0.06])
+    })
+    const tex = new THREE.CanvasTexture(c)
+    tex.colorSpace = THREE.SRGBColorSpace
+    tex.anisotropy = 4
+    const mat = toonMat({ map: tex })
+    mat.alphaTest = 0.5
+    mat.transparent = false
+    return { geo: m.build()!, mat, tex }
+  }, [ready]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => {
+    built.geo.dispose()
+    built.tex.dispose()
+    built.mat.dispose()
+  }, [built])
+  return <mesh geometry={built.geo} material={built.mat} castShadow raycast={() => {}} />
 }
 
 export default function Yard() {
+  // redraw lettered textures once Fredoka is in
+  const [ready, setReady] = useState(0)
+  useEffect(() => {
+    let live = true
+    void loadFont().then(() => live && setReady(1))
+    return () => {
+      live = false
+    }
+  }, [])
   return (
     <group>
       <Sky />
-      <Static />
-      <CraneBeacon />
+      <Meadow />
+      <Signpost ready={ready} />
     </group>
   )
 }
-
