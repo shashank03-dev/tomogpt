@@ -4,10 +4,11 @@ A robot pet you feed with real junk you show it on camera. What you feed it beco
 
 **Problem statement:** PS3, TomoGPTchi: a full-stack AI robot pet (Build Your Web, RoboFiesta 2026).
 
-- **Live app:** https://kabaadi-bot.onrender.com
+- **Live app:** https://tomogpt.vercel.app
+- **API (backend):** https://kabaadi-bot.onrender.com (health check: `/api/health`)
 - **Demo login:** username `demo`, password `kabaadi123` (or press "Try the demo bot" on the login screen)
 
-> The app runs on Render's free plan. If nobody has opened it for 15 minutes, the first load can take up to a minute while the server wakes up.
+> Best on a desktop browser with a mic and webcam. The API runs on Render's free plan; a GitHub Actions job pings it every 10 minutes so it stays awake.
 
 ## What it does
 
@@ -66,13 +67,13 @@ Its personality comes from its main diet and how you treat it ("Sunny Iron Gut",
 - **Back end:** Node 24, Hono, `ws`, `@google/genai`
 - **AI:** Gemini Live API `gemini-3.8-live` (native audio, sees camera frames, calls tools `eat_object`, `go_to` and `do_trick`). Typed chat uses `gemini-3.8-flash`
 - **Database:** Neon Postgres (set up through the Vercel marketplace)
-- **Hosting:** Render web service (serves the built front end, the API and the WebSocket relay over HTTPS)
+- **Hosting:** front end on Vercel (`/api/*` is proxied to the backend, so login cookies stay first-party). Back end on a Render web service (API + the Gemini Live WebSocket relay). Vercel can't proxy WebSockets, so the browser gets a one-time, 60-second ticket from `/api/live/ticket` and opens the socket to Render directly. Render only accepts sockets from allowed origins
 
 ## How the live feeding works
 
 ```
 browser mic (16 kHz PCM) + camera (1 JPEG/s)
-        │  WebSocket /api/live (session cookie)
+        │  WebSocket /api/live (one-time ticket or session cookie)
         ▼
 our server ── Gemini Live (gemini-3.8-live, API key stays here)
         │        │ tool call: eat_object(item, category, color, verdict)
@@ -90,11 +91,11 @@ Needs Node 22+.
 
 ```bash
 npm install
-cp .env.example .env   # fill in GEMINI_API_KEY and DATABASE_URL
+cp .env.example .env   # fill in GEMINI_API_KEY and DATABASE_URL (Neon)
 npm run dev            # API on :8787, web on :5173
 ```
 
-The server creates the tables and the demo account on start. Other scripts:
+The server creates the tables and the demo account on start. In local dev, Vite proxies `/api` (and the socket) to the server, so no ticket is needed. Other scripts:
 
 ```bash
 npm test          # unit tests for the pet logic
