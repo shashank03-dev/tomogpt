@@ -29,9 +29,9 @@ const CARE_DONE: Record<CareAction, string> = {
   play: 'The owner played with you.',
 }
 const PICKUP: Record<PickupKind, { stat: 'belly' | 'battery' | 'mood'; label: string; color: string }> = {
-  bolt: { stat: 'belly', label: 'Belly', color: '#ffb347' },
-  cell: { stat: 'battery', label: 'Battery', color: '#3be2ff' },
-  gear: { stat: 'mood', label: 'Mood', color: '#ff5d8f' },
+  bolt: { stat: 'belly', label: 'Belly', color: '#f2a93b' },
+  cell: { stat: 'battery', label: 'Battery', color: '#3aa7d9' },
+  gear: { stat: 'mood', label: 'Mood', color: '#e8608f' },
 }
 // If the world never reports arrival (bot stuck), still do the care after this long.
 const TRAVEL_TIMEOUT_MS = 9000
@@ -316,21 +316,22 @@ export default function Home({
               <div className="flex items-stretch gap-2">
                 <PetChip pet={pet} onOpen={() => setSheet(sheet === 'info' ? null : 'info')} />
                 {desktop && (
-                  <div className="hud-panel pointer-events-auto flex gap-1 p-1.5">
-                    <IconButton label="Chat" pressed={sheet === 'chat'} onClick={() => setSheet(sheet === 'chat' ? null : 'chat')} icon={<ChatIcon />} />
-                    <IconButton label="Bot info" pressed={sheet === 'info'} onClick={() => setSheet(sheet === 'info' ? null : 'info')} icon={<InfoIcon />} />
+                  <div className="flex items-start gap-2">
+                    <PillButton label="Chat" pressed={sheet === 'chat'} onClick={() => setSheet(sheet === 'chat' ? null : 'chat')} icon={<ChatIcon />} />
+                    <PillButton label="Bot info" pressed={sheet === 'info'} onClick={() => setSheet(sheet === 'info' ? null : 'info')} icon={<InfoIcon />} />
                   </div>
                 )}
               </div>
             ) : (
-              <a href="#/" className="hud-panel pointer-events-auto px-3.5 py-2.5" aria-label="Kabaadi Bot">
+              <a href="#/" className="btn btn-ghost pointer-events-auto !min-h-11 !px-4 text-[15px]">
                 <LogoMark />
+                Kabaadi Bot
               </a>
             )}
           </div>
           <div className="flex items-start gap-2">
             {showHud && pet && desktop && (
-              <div className="hud-panel w-[360px] px-4 py-3">
+              <div className="hud-panel w-[380px] !rounded-[22px] px-5 py-3">
                 <StatMeters stats={pet.stats} />
               </div>
             )}
@@ -357,7 +358,7 @@ export default function Home({
         )}
 
         {desktop && showHud && pet && liveActive && (
-          <div className="absolute top-28 left-1/2 w-[440px] -translate-x-1/2">
+          <div className="absolute top-[17%] left-1/2 w-[460px] -translate-x-1/2">
             <Transcript lines={live.transcript} petName={pet.name} />
           </div>
         )}
@@ -474,12 +475,12 @@ export default function Home({
 
 function LogoMark() {
   return (
-    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" className="block">
-      <rect x="3" y="6" width="18" height="14" rx="4" fill="#ff7a1a" />
-      <rect x="11" y="1.5" width="2" height="5" rx="1" fill="#ff7a1a" />
-      <circle cx="12" cy="2" r="1.6" fill="#3be2ff" />
-      <circle cx="8.5" cy="12.5" r="2" fill="#0f0e0c" />
-      <circle cx="15.5" cy="12.5" r="2" fill="#0f0e0c" />
+    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" className="block">
+      <rect x="3" y="6" width="18" height="14" rx="4" fill="#2b211b" />
+      <rect x="11" y="1.5" width="2" height="5" rx="1" fill="#2b211b" />
+      <circle cx="12" cy="2" r="1.6" fill="#f2a93b" />
+      <circle cx="8.5" cy="12.5" r="2" fill="#fffaf0" />
+      <circle cx="15.5" cy="12.5" r="2" fill="#fffaf0" />
     </svg>
   )
 }
@@ -492,7 +493,6 @@ function PetChip({ pet, onOpen }: { pet: PetView; onOpen: () => void }) {
       title={pet.personality.line}
       className="hud-panel group pointer-events-auto flex max-w-[min(360px,calc(100vw-90px))] items-center gap-3 py-2.5 pr-3 pl-3.5 text-left transition-transform duration-150 active:scale-[0.98]"
     >
-      <span className="h-10 w-1 shrink-0 rounded-full bg-orange" aria-hidden="true" />
       <span className="min-w-0">
         <span className="eyebrow block">
           {STAGE_LABEL[pet.stage]} · age <span className="tnum">{age(pet.ageHours)}</span>
@@ -508,30 +508,48 @@ function PetChip({ pet, onOpen }: { pet: PetView; onOpen: () => void }) {
   )
 }
 
-function Transcript({ lines, petName }: { lines: { id: number | string; who: 'user' | 'pet'; text: string }[]; petName: string }) {
-  if (lines.length === 0) return null
+function Transcript({ lines, petName }: { lines: { id: number; who: 'user' | 'pet'; text: string }[]; petName: string }) {
+  // Closing hides the current lines; the next new line brings the bubbles back.
+  const [hiddenUpTo, setHiddenUpTo] = useState(-1)
+  const shown = lines.filter((l) => l.id > hiddenUpTo).slice(-3)
+  if (shown.length === 0) return null
+  const lastPet = [...shown].reverse().find((l) => l.who === 'pet')
   return (
-    <ol aria-label="Live transcript" aria-live="polite" className="flex flex-col gap-1.5">
-      {lines.slice(-3).map((t) => (
-        <li
-          key={t.id}
-          className={`max-w-[90%] rounded-2xl px-3.5 py-2 text-[14px] leading-snug backdrop-blur ${
-            t.who === 'pet' ? 'self-start rounded-bl-md bg-[#0f1a1c]/85 ring-1 ring-cyan/25' : 'self-end rounded-br-md bg-panel/85 text-muted ring-1 ring-line'
-          }`}
-        >
-          <span className={`mr-1.5 font-mono text-[11px] tracking-[0.06em] uppercase ${t.who === 'pet' ? 'text-cyan' : 'text-dim'}`}>
-            {t.who === 'pet' ? petName : 'You'}
-          </span>
-          {t.text}
-        </li>
-      ))}
-    </ol>
+    <div className="flex flex-col gap-2">
+      <ol aria-label="Live transcript" aria-live="polite" className="flex flex-col gap-2">
+        {shown.map((t) =>
+          t.who === 'pet' ? (
+            <li key={t.id} className={`bubble pointer-events-auto self-start py-2.5 pr-10 pl-4 text-[15px] leading-snug font-bold ${t === lastPet ? 'mb-2' : 'opacity-80'}`}>
+              <span className="sr-only">{petName}: </span>
+              {t.text}
+              {t === lastPet && (
+                <button
+                  type="button"
+                  onClick={() => setHiddenUpTo(lines[lines.length - 1]?.id ?? -1)}
+                  className="absolute -top-2.5 -right-2.5 grid size-7 place-items-center rounded-full bg-ink text-cream shadow-md"
+                  aria-label="Hide transcript"
+                >
+                  <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
+                    <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                  </svg>
+                </button>
+              )}
+            </li>
+          ) : (
+            <li key={t.id} className="hint-chip self-end px-3.5 py-1.5 text-[14px] leading-snug">
+              <span className="sr-only">You: </span>
+              {t.text}
+            </li>
+          ),
+        )}
+      </ol>
+    </div>
   )
 }
 
 function HintPill({ children }: { children: ReactNode }) {
   return (
-    <p role="status" className="hud-panel max-w-[min(560px,100%)] px-4 py-2 text-center text-[14px] leading-snug">
+    <p role="status" className="hint-chip max-w-[min(620px,100%)] px-5 py-2 text-center text-[14px] leading-snug">
       {children}
     </p>
   )
@@ -558,7 +576,7 @@ const CARE_ICON: Record<CareAction, ReactNode> = {
     </svg>
   ),
 }
-const CARE_COLOR: Record<CareAction, string> = { snack: '#ffb347', charge: '#3be2ff', play: '#ff5d8f' }
+const CARE_COLOR: Record<CareAction, string> = { snack: '#f2a93b', charge: '#3aa7d9', play: '#e8608f' }
 const CARE_GAIN: Record<CareAction, string> = { snack: '+ Belly', charge: '+ Battery', play: '+ Mood' }
 
 function CareButton({
@@ -607,10 +625,19 @@ function IconButton({ label, icon, onClick, pressed, square }: { label: string; 
       aria-label={square ? label : undefined}
       className={`pointer-events-auto flex flex-col items-center justify-center gap-1 rounded-[12px] border text-[12px] font-medium transition-[transform,background-color,border-color] duration-150 active:scale-[0.96] ${
         square ? 'hud-panel size-11 !rounded-[12px]' : 'min-h-[60px] w-[68px]'
-      } ${pressed ? 'border-orange/50 bg-orange/12 text-ink' : 'border-transparent text-muted'}`}
+      } ${pressed ? 'bg-ink !text-cream' : 'text-ink'}`}
     >
       {icon}
       {!square && label}
+    </button>
+  )
+}
+
+function PillButton({ label, icon, onClick, pressed }: { label: string; icon: ReactNode; onClick: () => void; pressed: boolean }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={pressed} className={`btn pointer-events-auto !min-h-11 !px-4 text-[14px] ${pressed ? 'btn-primary' : 'btn-ghost'}`}>
+      {icon}
+      {label}
     </button>
   )
 }
@@ -707,15 +734,15 @@ function Menu({
       <button
         ref={btn}
         type="button"
-        className="hud-panel grid size-12 place-items-center text-ink transition-transform duration-150 active:scale-[0.96] md:size-[60px]"
+        className="btn btn-ghost !min-h-11 !px-4 text-[14px]"
         aria-expanded={open}
         aria-controls="hud-menu"
-        aria-label="Menu"
         onClick={() => setOpen(!open)}
       >
-        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-          <path d="M2 4.5h14M2 9h14M2 13.5h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true">
+          <path d="M2 4.5h14M2 9h14M2 13.5h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
         </svg>
+        Menu
       </button>
       <AnimatePresence>
         {open && (
@@ -729,13 +756,13 @@ function Menu({
             className="hud-panel absolute top-[calc(100%+8px)] right-0 z-40 w-[280px] p-1.5"
           >
             <p className="px-3 pt-2 pb-1 text-[13px] text-dim">
-              Signed in as <span className="text-muted">@{user.username}</span>
+              Signed in as <span className="font-extrabold text-muted">@{user.username}</span>
             </p>
             <a href="#/leaderboard" onClick={() => setOpen(false)} className="menu-item">
               Leaderboard
             </a>
             {canSkip && (
-              <div className="mt-1 rounded-[10px] border border-dashed border-line-strong p-3">
+              <div className="mt-1 rounded-[14px] bg-panel-3/70 p-3">
                 <p className="eyebrow">Fast-forward time (demo)</p>
                 <p className="mt-0.5 text-[12px] text-dim">See how stats drop while you're away.</p>
                 <div className="mt-2 flex gap-2">

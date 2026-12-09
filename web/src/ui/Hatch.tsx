@@ -27,7 +27,7 @@ export default function HatchCard({ onHatched }: { onHatched: (pet: PetView) => 
   }
 
   return (
-    <section aria-labelledby="hatch-h" className="hud-panel rivets pointer-events-auto w-full max-w-[480px] p-5 text-center sm:p-6">
+    <section aria-labelledby="hatch-h" className="hud-panel pointer-events-auto w-full max-w-[480px] p-5 text-center sm:p-6">
       <p className="eyebrow">Bay 01 · Incubator</p>
       <h1 id="hatch-h" className="font-display mt-2 text-[28px] leading-tight font-extrabold text-balance">
         Your scrap egg is warm
@@ -52,7 +52,7 @@ export default function HatchCard({ onHatched }: { onHatched: (pet: PetView) => 
           aria-describedby="hatch-msg"
         />
         <button type="submit" className="btn btn-primary sm:w-36" disabled={pending} aria-busy={pending}>
-          {pending && <span className="spinner !border-black/20 !border-t-black/70" aria-hidden="true" />}
+          {pending && <span className="spinner spinner-on-dark" aria-hidden="true" />}
           {pending ? 'Hatching' : 'Hatch'}
         </button>
       </form>

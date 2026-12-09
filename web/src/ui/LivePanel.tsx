@@ -45,7 +45,7 @@ export default function LiveCard({
 
       <div className={active ? 'p-3' : 'hidden'}>
         <div className={`grid items-start gap-3 ${compact ? 'grid-cols-[72px_1fr]' : 'grid-cols-[128px_1fr]'}`}>
-          <div className="relative aspect-[3/4] overflow-hidden rounded-lg border border-line bg-[#0b0a08]">
+          <div className="relative aspect-[3/4] overflow-hidden rounded-lg border border-line bg-[#2b211b]">
             <video
               ref={videoRef}
               autoPlay
@@ -59,7 +59,7 @@ export default function LiveCard({
               </div>
             )}
             {status === 'connecting' && (
-              <div className="absolute inset-0 grid place-items-center bg-black/50">
+              <div className="absolute inset-0 grid place-items-center bg-ink/50">
                 <span className="spinner" aria-hidden="true" />
               </div>
             )}

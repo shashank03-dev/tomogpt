@@ -48,22 +48,22 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={reduce ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.97 }}
               transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
-              className="pointer-events-auto flex w-full max-w-[380px] items-center gap-3 rounded-2xl border border-line-strong bg-[#1d1a16]/95 px-3.5 py-3 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.7)] backdrop-blur"
+              className="panel pointer-events-auto flex w-full max-w-[380px] items-center gap-3 !rounded-[20px] px-3.5 py-3"
             >
               <span
                 aria-hidden="true"
-                className="grid size-8 shrink-0 place-items-center rounded-lg ring-1 ring-white/15 ring-inset"
+                className="grid size-9 shrink-0 place-items-center rounded-full ring-2 ring-ink/15 ring-inset"
                 style={{
                   background:
-                    t.tone === 'error' ? 'var(--color-danger)' : (t.color ?? 'var(--color-orange)'),
+                    t.tone === 'error' ? 'var(--color-warn)' : (t.color ?? 'var(--color-amber)'),
                 }}
               >
-                <span className="font-mono text-[11px] font-semibold text-black/70">
+                <span className="text-[14px] font-extrabold text-ink">
                   {t.tone === 'yuck' ? 'X' : t.tone === 'error' ? '!' : t.tone === 'meal' ? '+' : 'i'}
                 </span>
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[14px] font-semibold">{t.title}</p>
+                <p className="truncate text-[15px] font-extrabold">{t.title}</p>
                 {t.detail && <p className="truncate text-[13px] text-muted">{t.detail}</p>}
               </div>
               <button

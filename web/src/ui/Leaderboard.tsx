@@ -45,17 +45,17 @@ function Row({ row, mine }: { row: LeaderboardRow; mine: boolean }) {
   const mood = Math.max(0, Math.min(100, row.mood))
   const top = row.rank <= 3
   return (
-    <li className={`grid grid-cols-[32px_minmax(0,1fr)_72px] items-center gap-x-3 gap-y-1 px-5 py-3 ${mine ? 'bg-orange/8' : ''}`}>
-      <span className={`row-span-2 font-mono text-[15px] font-semibold tnum ${top ? 'text-orange' : 'text-muted'}`}>
+    <li className={`grid grid-cols-[32px_minmax(0,1fr)_72px] items-center gap-x-3 gap-y-1 px-5 py-3 ${mine ? 'bg-amber/15' : ''}`}>
+      <span className={`row-span-2 font-display text-[17px] font-bold tnum ${top ? 'text-ink' : 'text-dim'}`}>
         {String(row.rank).padStart(2, '0')}
       </span>
       <p className="truncate font-semibold">
         {row.name}
         <span className="font-normal text-muted"> · @{row.owner}</span>
-        {mine && <span className="ml-2 font-mono text-[11px] tracking-[0.06em] text-orange uppercase">you</span>}
+        {mine && <span className="ml-2 eyebrow !text-[10px]">you</span>}
       </p>
       <div className="row-span-2 flex flex-col items-end gap-1">
-        <span className="font-mono text-[13px] text-pink tnum">{Math.round(mood)}</span>
+        <span className="text-[13px] font-extrabold tnum">{Math.round(mood)}</span>
         <div className="meter-track w-full" role="meter" aria-label="Mood" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(mood)}>
           <div className="meter-fill" style={{ transform: `scaleX(${mood / 100})`, background: 'var(--color-pink)' }} />
         </div>

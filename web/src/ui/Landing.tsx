@@ -1,6 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
 import { api, ApiError, passwordError, usernameError, type User } from '../api'
-import { Logo } from './common'
 
 const STEPS = [
   { n: '01', title: 'Hatch', body: 'Crack open a scrap egg and name your bot.' },
@@ -8,68 +7,95 @@ const STEPS = [
   { n: '03', title: 'It becomes what it eats', body: 'Every meal grows a part in that thing’s color and shapes its personality.' },
 ]
 
-/** Overlay for the logged-out world: pitch, auth and steps on the left over a scrim. */
+const ARROW = (
+  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M2 8h11M9 3.5L13.5 8 9 12.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+)
+
+/** Overlay for the logged-out world: story card top-left, auth panel right, demo pill bottom-center. */
 export default function Landing({ onAuthed }: { onAuthed: (u: User) => void }) {
   return (
-    <div className="scroll-thin pointer-events-auto fixed inset-0 z-10 overflow-y-auto md:right-auto md:w-[min(600px,46vw)] md:min-w-[480px]">
-      <div className="scrim-left pointer-events-none fixed inset-y-0 left-0 hidden w-[min(860px,70vw)] md:block" aria-hidden="true" />
-      <div className="scrim-top pointer-events-none fixed inset-x-0 top-0 h-[55dvh] md:hidden" aria-hidden="true" />
-      <div className="relative flex min-h-full flex-col px-5 pt-5 pb-8 md:px-14 md:pt-10 md:pb-10" style={{ paddingTop: 'max(20px, env(safe-area-inset-top))' }}>
-        <header className="flex items-center justify-between">
-          <Logo />
-          <a href="#/leaderboard" className="link btn btn-ghost !min-h-10 !px-3.5 text-[14px] md:hidden">
-            Leaderboard
-          </a>
-        </header>
-
-        <div className="mt-8 md:mt-14">
-          <div className="flex items-center gap-3">
-            <span className="hazard h-2.5 w-10 rounded-[3px]" aria-hidden="true" />
-            <p className="eyebrow">RoboFiesta · TomoGPTchi</p>
-          </div>
-          <h1 className="font-display mt-4 text-[40px] leading-[1.02] font-extrabold text-balance md:text-[56px]">
+    <div className="scroll-thin fixed inset-0 z-10 overflow-y-auto md:pointer-events-none md:overflow-visible">
+      <div className="flex min-h-full flex-col gap-4 p-4 md:block md:p-0" style={{ paddingTop: 'max(16px, env(safe-area-inset-top))' }}>
+        <section aria-labelledby="hero-h" className="panel pointer-events-auto p-5 md:absolute md:top-4 md:left-4 md:w-[440px] md:p-6">
+          <p className="eyebrow">Kabaadi Bot · RoboFiesta</p>
+          <h1 id="hero-h" className="font-display mt-2 text-[32px] leading-[1.08] font-bold md:text-[36px]">
             Feed it junk.
             <br />
-            <span className="text-orange">It becomes</span>
-            <br />
-            what it eats.
+            It becomes what it eats.
           </h1>
-          <p className="mt-4 max-w-[38ch] text-[17px] text-muted">
+          <p className="mt-3 text-[16px] text-muted">
             A robot pet you feed with real junk you show it on camera, and what you feed it becomes who it is.
           </p>
-        </div>
+          <ol className="mt-4 flex flex-col gap-2.5 border-t border-line pt-4">
+            {STEPS.map((s) => (
+              <Step key={s.n} {...s} />
+            ))}
+          </ol>
+        </section>
 
-        {/* Phone: leave a window onto the yard before the sheet. */}
-        <div className="h-[18dvh] md:hidden" aria-hidden="true" />
+        <a
+          href="#/leaderboard"
+          className="btn btn-ghost pointer-events-auto self-end !min-h-11 !px-4 text-[14px] md:absolute md:top-4 md:right-4"
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M4 2h8v3a4 4 0 01-8 0zM6 12h4M8 9v3M4 3H2v1a2 2 0 002 2M12 3h2v1a2 2 0 01-2 2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          Leaderboard
+        </a>
 
-        <div className="mt-8 md:mt-10 md:max-w-[440px]">
+        <div className="pointer-events-auto md:absolute md:top-[76px] md:right-4 md:w-[380px]">
           <AuthCard onAuthed={onAuthed} />
         </div>
 
-        <ol className="mt-6 grid gap-px overflow-hidden rounded-2xl border border-line bg-line md:max-w-[440px]">
-          {STEPS.map((s) => (
-            <Step key={s.n} {...s} />
-          ))}
-        </ol>
-
-        <a href="#/leaderboard" className="link mt-6 hidden items-center gap-2 self-start text-[14px] font-medium text-muted md:inline-flex">
-          See the happiest bots in the yard
-          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M2 8h11M9 3.5L13.5 8 9 12.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </a>
+        <DemoCta onAuthed={onAuthed} />
       </div>
+    </div>
+  )
+}
+
+function DemoCta({ onAuthed }: { onAuthed: (u: User) => void }) {
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  async function demo() {
+    setError(null)
+    setPending(true)
+    try {
+      const res = await api.login('demo', 'kabaadi123')
+      onAuthed(res.user)
+    } catch (err) {
+      setError((err as ApiError).message)
+      setPending(false)
+    }
+  }
+  return (
+    <div className="flex flex-col items-center gap-3 py-2 md:absolute md:inset-x-0 md:bottom-6 md:py-0">
+      <button type="button" className="btn btn-primary pointer-events-auto !min-h-14 !px-8 text-[18px]" onClick={demo} disabled={pending} aria-busy={pending}>
+        {pending && <span className="spinner spinner-on-dark" aria-hidden="true" />}
+        Try the demo bot {ARROW}
+      </button>
+      {error ? (
+        <p role="alert" className="hint-chip pointer-events-auto px-4 py-1.5 text-[14px] !text-danger">
+          {error}
+        </p>
+      ) : (
+        <div className="flex flex-wrap justify-center gap-2">
+          <span className="hint-chip px-4 py-1.5 text-[14px]">No sign-up needed</span>
+          <span className="hint-chip px-4 py-1.5 text-[14px]">Logs in as the shared demo account</span>
+        </div>
+      )}
     </div>
   )
 }
 
 function Step({ n, title, body }: { n: string; title: string; body: string }) {
   return (
-    <li className="flex gap-4 bg-panel/90 px-5 py-4 backdrop-blur">
-      <p className="pt-0.5 font-mono text-[12px] tracking-[0.08em] text-orange tnum">{n}</p>
+    <li className="flex gap-3">
+      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-[13px] font-extrabold text-cream tnum">{Number(n)}</span>
       <div>
-        <p className="font-semibold">{title}</p>
-        <p className="mt-0.5 text-[14px] text-muted">{body}</p>
+        <p className="leading-snug font-extrabold">{title}</p>
+        <p className="text-[14px] leading-snug text-muted">{body}</p>
       </div>
     </li>
   )
@@ -82,7 +108,7 @@ function AuthCard({ onAuthed }: { onAuthed: (u: User) => void }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [touched, setTouched] = useState({ u: false, p: false })
-  const [pending, setPending] = useState<'form' | 'demo' | null>(null)
+  const [pending, setPending] = useState<'form' | null>(null)
   const [serverError, setServerError] = useState<string | null>(null)
   const id = useId()
 
@@ -110,18 +136,6 @@ function AuthCard({ onAuthed }: { onAuthed: (u: User) => void }) {
     }
   }
 
-  async function demo() {
-    setServerError(null)
-    setPending('demo')
-    try {
-      const res = await api.login('demo', 'kabaadi123')
-      onAuthed(res.user)
-    } catch (err) {
-      setServerError((err as ApiError).message)
-      setPending(null)
-    }
-  }
-
   function switchMode(m: Mode) {
     setMode(m)
     setServerError(null)
@@ -129,8 +143,9 @@ function AuthCard({ onAuthed }: { onAuthed: (u: User) => void }) {
   }
 
   return (
-    <section aria-label="Sign in" className="panel rivets bg-panel/95 p-5 backdrop-blur sm:p-6">
-      <div role="tablist" aria-label="Account" className="grid grid-cols-2 gap-1 rounded-xl bg-[#12100d] p-1">
+    <section aria-label="Sign in" className="panel p-5 sm:p-6">
+      <p className="eyebrow mb-3">Get your egg</p>
+      <div role="tablist" aria-label="Account" className="grid grid-cols-2 gap-1 rounded-full bg-panel-3 p-1">
         {(['signup', 'login'] as const).map((m) => (
           <button
             key={m}
@@ -148,8 +163,8 @@ function AuthCard({ onAuthed }: { onAuthed: (u: User) => void }) {
                 document.getElementById(`${id}-tab-${next}`)?.focus()
               }
             }}
-            className={`min-h-10 rounded-[9px] text-[14px] font-semibold transition-colors duration-150 ${
-              mode === m ? 'bg-panel-3 text-ink' : 'text-muted'
+            className={`min-h-10 rounded-full text-[14px] font-extrabold transition-colors duration-150 ${
+              mode === m ? 'bg-white text-ink shadow-[0_1px_3px_rgb(80_50_20/0.18)]' : 'text-muted'
             }`}
           >
             {m === 'signup' ? 'New bot' : 'Log in'}
@@ -171,7 +186,7 @@ function AuthCard({ onAuthed }: { onAuthed: (u: User) => void }) {
           </label>
           <input
             id={`${id}-u`}
-            className="field font-mono"
+            className="field"
             autoComplete="username"
             autoCapitalize="none"
             autoCorrect="off"
@@ -210,30 +225,19 @@ function AuthCard({ onAuthed }: { onAuthed: (u: User) => void }) {
         </div>
 
         {serverError && (
-          <p role="alert" className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-[14px]">
+          <p role="alert" className="rounded-xl bg-danger/10 px-3.5 py-2.5 text-[14px] font-bold text-danger">
             {serverError}
           </p>
         )}
 
         <button type="submit" className="btn btn-primary w-full" disabled={pending !== null} aria-busy={pending === 'form'}>
           {pending === 'form' ? (
-            <span className="spinner !border-black/20 !border-t-black/70" aria-hidden="true" />
+            <span className="spinner spinner-on-dark" aria-hidden="true" />
           ) : null}
-          {mode === 'signup' ? 'Create account & get egg' : 'Log in'}
+          {mode === 'signup' ? 'Create account & get egg' : 'Log in'} {ARROW}
         </button>
       </form>
 
-      <div className="my-5 flex items-center gap-3" aria-hidden="true">
-        <span className="h-px flex-1 bg-line" />
-        <span className="eyebrow">or</span>
-        <span className="h-px flex-1 bg-line" />
-      </div>
-
-      <button type="button" className="btn btn-ghost w-full" onClick={demo} disabled={pending !== null} aria-busy={pending === 'demo'}>
-        {pending === 'demo' && <span className="spinner" aria-hidden="true" />}
-        Try the demo bot
-      </button>
-      <p className="mt-2 text-center text-[13px] text-dim">No sign-up. Logs in as the shared demo account.</p>
     </section>
   )
 }

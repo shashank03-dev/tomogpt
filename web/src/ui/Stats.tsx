@@ -2,9 +2,9 @@ import type { Stats } from '@shared/types'
 import { useAnimatedNumber } from './common'
 
 const METERS = [
-  { key: 'belly', label: 'Belly', color: '#ffb347', low: 'Hungry' },
-  { key: 'battery', label: 'Battery', color: '#3be2ff', low: 'Low power' },
-  { key: 'mood', label: 'Mood', color: '#ff5d8f', low: 'Lonely' },
+  { key: 'belly', label: 'Belly', color: '#f2a93b', low: 'Hungry' },
+  { key: 'battery', label: 'Battery', color: '#3aa7d9', low: 'Low power' },
+  { key: 'mood', label: 'Mood', color: '#e8608f', low: 'Lonely' },
 ] as const
 
 export default function StatMeters({ stats }: { stats: Stats }) {
@@ -28,7 +28,7 @@ function Meter({ label, color, low, value }: { label: string; color: string; low
           {warn && <span className="warn-dot size-1.5 rounded-full bg-danger" aria-hidden="true" />}
           <span className={warn ? 'text-danger' : undefined}>{warn ? low : label}</span>
         </span>
-        <span className="font-mono text-[13px] font-medium tnum" style={{ color: warn ? 'var(--color-danger)' : color }}>
+        <span className="text-[14px] font-extrabold tnum" style={{ color: warn ? 'var(--color-danger)' : undefined }}>
           {Math.round(shown)}
         </span>
       </div>
@@ -43,7 +43,7 @@ function Meter({ label, color, low, value }: { label: string; color: string; low
       >
         <div
           className="meter-fill"
-          style={{ transform: `scaleX(${v / 100})`, background: warn ? 'var(--color-danger)' : color }}
+          style={{ transform: `scaleX(${v / 100})`, background: warn ? 'var(--color-warn)' : color }}
         />
       </div>
     </div>

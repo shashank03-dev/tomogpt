@@ -115,21 +115,39 @@ function Shell() {
     window.location.hash = '#/'
   }, [])
 
-  if (auth.kind === 'in')
-    return (
-      <Home
-        user={auth.user}
-        petState={petState}
-        reloadPet={() => void loadPet(false)}
-        setPet={setPet}
-        emote={emote}
-        setEmote={setEmote}
-        boardOpen={route === 'leaderboard'}
-        onLogout={logout}
-      />
-    )
+  // Enter/Space on a focused HUD control activates that control only. Stop it here (document, bubble
+  // phase) so the World's window keydown listener doesn't also treat it as "interact".
+  useEffect(() => {
+    const guard = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return
+      const t = e.target
+      if (t instanceof Element && t.closest('button, a[href], [role="switch"], [role="tab"], select, input, textarea')) e.stopPropagation()
+    }
+    document.addEventListener('keydown', guard)
+    return () => document.removeEventListener('keydown', guard)
+  }, [])
 
-  return <Outside auth={auth} route={route} onRetry={() => void checkSession()} onAuthed={(u) => setAuth({ kind: 'in', user: u })} />
+  return (
+    <>
+      {auth.kind === 'in' ? (
+        <Home
+          user={auth.user}
+          petState={petState}
+          reloadPet={() => void loadPet(false)}
+          setPet={setPet}
+          emote={emote}
+          setEmote={setEmote}
+          boardOpen={route === 'leaderboard'}
+          onLogout={logout}
+        />
+      ) : (
+        <Outside auth={auth} route={route} onRetry={() => void checkSession()} onAuthed={(u) => setAuth({ kind: 'in', user: u })} />
+      )}
+      {/* Printed-paper feel: above the canvas, below the HUD. */}
+      <div className="paper-grain" aria-hidden="true" />
+      <div className="paper-vignette" aria-hidden="true" />
+    </>
+  )
 }
 
 /** Logged out (or still checking): the yard as a cinematic backdrop with the pitch and auth over it. */

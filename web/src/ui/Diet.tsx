@@ -41,7 +41,7 @@ export function MealsLog({ meals, total }: { meals: Meal[]; total: number }) {
             <li key={m.id} className="flex items-center gap-3 text-[14px]">
               <span
                 className={`w-11 shrink-0 rounded-md py-0.5 text-center font-mono text-[11px] font-semibold tracking-[0.06em] uppercase ${
-                  m.verdict === 'yum' ? 'bg-ok/12 text-ok' : 'bg-pink/12 text-pink'
+                  m.verdict === 'yum' ? 'bg-ok/15 text-ok' : 'bg-danger/12 text-danger'
                 }`}
               >
                 {m.verdict}
