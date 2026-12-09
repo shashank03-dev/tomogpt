@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ClientMsg, Emote, Meal, PetView, ServerMsg } from '@shared/types'
+import type { ClientMsg, Emote, Meal, PetView, ServerMsg, ZoneId } from '@shared/types'
 
 export type LiveStatus = 'idle' | 'connecting' | 'live' | 'error'
 export interface TranscriptLine {
@@ -11,6 +11,8 @@ export interface TranscriptLine {
 interface UseLiveOptions {
   onPet: (msg: { pet: PetView; emote?: Emote; meal?: Meal }) => void
   onError?: (message: string) => void
+  /** The pet decided by voice to drive to a zone. */
+  onGo?: (zone: ZoneId) => void
 }
 
 const MIC_RATE = 16000
@@ -310,6 +312,9 @@ export function useLive(opts: UseLiveOptions) {
       case 'pet':
         optsRef.current.onPet({ pet: msg.pet, emote: msg.emote, meal: msg.meal })
         break
+      case 'go':
+        optsRef.current.onGo?.(msg.zone)
+        break
       case 'error':
         setError(msg.message)
         optsRef.current.onError?.(msg.message)
@@ -546,6 +551,12 @@ export function useLive(opts: UseLiveOptions) {
     if (s && trimmed) sendJson(s, { type: 'text', text: trimmed })
   }, [])
 
+  const sendEvent = useCallback((text: string) => {
+    const s = sessionRef.current
+    const trimmed = text.trim()
+    if (s && trimmed) sendJson(s, { type: 'event', text: trimmed })
+  }, [])
+
   useEffect(() => {
     attachPreview()
   })
@@ -571,6 +582,7 @@ export function useLive(opts: UseLiveOptions) {
     videoRef,
     transcript,
     sendText,
+    sendEvent,
     petSpeaking,
     petLevelRef,
     userLevelRef,

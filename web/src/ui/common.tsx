@@ -155,3 +155,17 @@ export function Swatch({ color, size = 14 }: { color: string; size?: number }) {
     />
   )
 }
+
+/** True at 768px and wider. The HUD is laid out for desktop first. */
+export function useIsDesktop() {
+  const query = '(min-width: 768px)'
+  const [desktop, setDesktop] = useState(() => window.matchMedia?.(query).matches ?? true)
+  useEffect(() => {
+    const mq = window.matchMedia?.(query)
+    if (!mq) return
+    const on = () => setDesktop(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return desktop
+}

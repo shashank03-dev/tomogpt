@@ -8,58 +8,69 @@ const STEPS = [
   { n: '03', title: 'It becomes what it eats', body: 'Every meal grows a part in that thing’s color and shapes its personality.' },
 ]
 
+/** Overlay for the logged-out world: pitch, auth and steps on the left over a scrim. */
 export default function Landing({ onAuthed }: { onAuthed: (u: User) => void }) {
   return (
-    <div className="min-h-dvh">
-      <header className="safe-x mx-auto flex max-w-[1120px] items-center justify-between py-4">
-        <Logo />
-        <a href="#/leaderboard" className="link btn btn-quiet -mr-3 text-[14px]">
-          Leaderboard
-        </a>
-      </header>
+    <div className="scroll-thin pointer-events-auto fixed inset-0 z-10 overflow-y-auto md:right-auto md:w-[min(600px,46vw)] md:min-w-[480px]">
+      <div className="scrim-left pointer-events-none fixed inset-y-0 left-0 hidden w-[min(860px,70vw)] md:block" aria-hidden="true" />
+      <div className="scrim-top pointer-events-none fixed inset-x-0 top-0 h-[55dvh] md:hidden" aria-hidden="true" />
+      <div className="relative flex min-h-full flex-col px-5 pt-5 pb-8 md:px-14 md:pt-10 md:pb-10" style={{ paddingTop: 'max(20px, env(safe-area-inset-top))' }}>
+        <header className="flex items-center justify-between">
+          <Logo />
+          <a href="#/leaderboard" className="link btn btn-ghost !min-h-10 !px-3.5 text-[14px] md:hidden">
+            Leaderboard
+          </a>
+        </header>
 
-      <main className="safe-x safe-bottom mx-auto grid max-w-[1120px] gap-8 pt-4 lg:grid-cols-[1fr_400px] lg:gap-16 lg:pt-16">
-        <section className="min-w-0">
+        <div className="mt-8 md:mt-14">
           <div className="flex items-center gap-3">
             <span className="hazard h-2.5 w-10 rounded-[3px]" aria-hidden="true" />
             <p className="eyebrow">RoboFiesta · TomoGPTchi</p>
           </div>
-          <h1 className="font-display text-balance mt-4 text-[40px] leading-[1.02] font-extrabold sm:text-[56px] lg:text-[64px]">
+          <h1 className="font-display mt-4 text-[40px] leading-[1.02] font-extrabold text-balance md:text-[56px]">
             Feed it junk.
             <br />
             <span className="text-orange">It becomes</span>
             <br />
             what it eats.
           </h1>
-          <p className="mt-5 max-w-[34ch] text-[17px] text-muted">
+          <p className="mt-4 max-w-[38ch] text-[17px] text-muted">
             A robot pet you feed with real junk you show it on camera, and what you feed it becomes who it is.
           </p>
+        </div>
 
-          <ol className="mt-10 hidden gap-px overflow-hidden rounded-2xl border border-line bg-line lg:grid lg:grid-cols-3">
-            {STEPS.map((s) => (
-              <Step key={s.n} {...s} />
-            ))}
-          </ol>
-        </section>
+        {/* Phone: leave a window onto the yard before the sheet. */}
+        <div className="h-[18dvh] md:hidden" aria-hidden="true" />
 
-        <AuthCard onAuthed={onAuthed} />
+        <div className="mt-8 md:mt-10 md:max-w-[440px]">
+          <AuthCard onAuthed={onAuthed} />
+        </div>
 
-        <ol className="grid gap-px overflow-hidden rounded-2xl border border-line bg-line lg:hidden">
+        <ol className="mt-6 grid gap-px overflow-hidden rounded-2xl border border-line bg-line md:max-w-[440px]">
           {STEPS.map((s) => (
             <Step key={s.n} {...s} />
           ))}
         </ol>
-      </main>
+
+        <a href="#/leaderboard" className="link mt-6 hidden items-center gap-2 self-start text-[14px] font-medium text-muted md:inline-flex">
+          See the happiest bots in the yard
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M2 8h11M9 3.5L13.5 8 9 12.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </a>
+      </div>
     </div>
   )
 }
 
 function Step({ n, title, body }: { n: string; title: string; body: string }) {
   return (
-    <li className="bg-panel p-5">
-      <p className="font-mono text-[11px] tracking-[0.08em] text-orange tnum">STEP {n}</p>
-      <p className="mt-2 font-semibold">{title}</p>
-      <p className="mt-1 text-[14px] text-muted">{body}</p>
+    <li className="flex gap-4 bg-panel/90 px-5 py-4 backdrop-blur">
+      <p className="pt-0.5 font-mono text-[12px] tracking-[0.08em] text-orange tnum">{n}</p>
+      <div>
+        <p className="font-semibold">{title}</p>
+        <p className="mt-0.5 text-[14px] text-muted">{body}</p>
+      </div>
     </li>
   )
 }
@@ -118,7 +129,7 @@ function AuthCard({ onAuthed }: { onAuthed: (u: User) => void }) {
   }
 
   return (
-    <section aria-label="Sign in" className="panel rivets self-start p-5 sm:p-6">
+    <section aria-label="Sign in" className="panel rivets bg-panel/95 p-5 backdrop-blur sm:p-6">
       <div role="tablist" aria-label="Account" className="grid grid-cols-2 gap-1 rounded-xl bg-[#12100d] p-1">
         {(['signup', 'login'] as const).map((m) => (
           <button

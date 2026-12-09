@@ -34,7 +34,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastCtx.Provider value={value}>
       {children}
       <div
-        className="pointer-events-none fixed inset-x-0 top-0 z-50 flex flex-col items-center gap-2 px-4"
+        className="pointer-events-none fixed inset-x-0 top-0 z-50 flex flex-col items-center gap-2 px-4 md:top-[100px] md:right-6 md:left-auto md:w-[380px] md:items-end md:px-0"
         style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}
         aria-live="polite"
         role="status"

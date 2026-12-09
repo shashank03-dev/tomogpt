@@ -1,20 +1,30 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react'
 import type { PetView } from '@shared/types'
 import { api, ApiError } from '../api'
-import { SectionHead } from './common'
 
-interface Msg {
+export interface Msg {
   id: number
   who: 'you' | 'pet'
   text: string
 }
 
-export default function ChatPanel({ petName, onPet }: { petName: string; onPet: (p: PetView) => void }) {
-  const [msgs, setMsgs] = useState<Msg[]>([])
+let nextId = 0
+
+/** Messages live in the parent so they survive the sheet closing. */
+export default function ChatPanel({
+  petName,
+  onPet,
+  msgs,
+  setMsgs,
+}: {
+  petName: string
+  onPet: (p: PetView) => void
+  msgs: Msg[]
+  setMsgs: Dispatch<SetStateAction<Msg[]>>
+}) {
   const [text, setText] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const idRef = useRef(0)
   const listRef = useRef<HTMLOListElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -27,14 +37,14 @@ export default function ChatPanel({ petName, onPet }: { petName: string; onPet: 
     e.preventDefault()
     const message = text.trim()
     if (!message || pending) return
-    const mine: Msg = { id: ++idRef.current, who: 'you', text: message }
+    const mine: Msg = { id: ++nextId, who: 'you', text: message }
     setMsgs((m) => [...m, mine])
     setText('')
     setError(null)
     setPending(true)
     try {
       const res = await api.chat(message)
-      setMsgs((m) => [...m, { id: ++idRef.current, who: 'pet', text: res.reply }])
+      setMsgs((m) => [...m, { id: ++nextId, who: 'pet', text: res.reply }])
       onPet(res.pet)
     } catch (err) {
       // Put the message back so nothing typed is lost.
@@ -48,12 +58,12 @@ export default function ChatPanel({ petName, onPet }: { petName: string; onPet: 
   }
 
   return (
-    <section aria-labelledby="chat-h" className="panel p-4 sm:p-5">
-      <SectionHead id="chat-h" label="Type to it" right={<span className="text-[12px] text-dim">No mic? Chat here.</span>} />
+    <section aria-label={`Chat with ${petName}`} className="flex h-full flex-col">
+      <p className="mb-3 text-[13px] text-dim">No mic? Type to it here. It answers in text.</p>
       <ol
         ref={listRef}
         aria-live="polite"
-        className="scroll-thin flex max-h-[240px] min-h-[72px] flex-col gap-2 overflow-y-auto pr-1"
+        className="scroll-thin flex min-h-[160px] flex-1 flex-col gap-2 overflow-y-auto pr-1"
       >
         {msgs.length === 0 && !pending && (
           <li className="py-2 text-[14px] text-dim">Say hi, ask what it ate today, or how it feels.</li>
@@ -87,6 +97,7 @@ export default function ChatPanel({ petName, onPet }: { petName: string; onPet: 
         <input
           ref={inputRef}
           id="chat-in"
+          autoFocus
           className="field flex-1"
           placeholder={`Message ${petName}`}
           maxLength={500}

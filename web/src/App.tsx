@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PetView } from '@shared/types'
 import { api, ApiError, setUnauthorizedHandler, type User } from './api'
+import World from './world/World'
 import Landing from './ui/Landing'
-import Hatch from './ui/Hatch'
-import Home from './ui/Home'
-import Leaderboard from './ui/Leaderboard'
-import { ErrorBox, Logo, Spinner } from './ui/common'
+import Home, { type PetState } from './ui/Home'
+import LeaderboardPanel from './ui/Leaderboard'
+import Sheet from './ui/Sheet'
+import { useLeaderboard } from './ui/useLeaderboard'
+import { ErrorBox, Spinner } from './ui/common'
 import { ToastProvider, useToast } from './ui/Toasts'
 import type { EmoteState } from './ui/types'
 
@@ -13,7 +15,6 @@ type Route = 'home' | 'leaderboard'
 const readRoute = (): Route => (window.location.hash.startsWith('#/leaderboard') ? 'leaderboard' : 'home')
 
 type Auth = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'out' } | { kind: 'in'; user: User }
-type PetState = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ok'; pet: PetView }
 
 export default function App() {
   return (
@@ -33,10 +34,7 @@ function Shell() {
   const petVersion = useRef(0)
 
   useEffect(() => {
-    const onHash = () => {
-      setRoute(readRoute())
-      window.scrollTo(0, 0)
-    }
+    const onHash = () => setRoute(readRoute())
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
@@ -117,84 +115,62 @@ function Shell() {
     window.location.hash = '#/'
   }, [])
 
-  const user = auth.kind === 'in' ? auth.user : null
-
-  if (route === 'leaderboard') {
+  if (auth.kind === 'in')
     return (
-      <div className="min-h-dvh">
-        <TopBar user={user} route={route} onLogout={logout} />
-        <Leaderboard me={user?.username ?? null} />
+      <Home
+        user={auth.user}
+        petState={petState}
+        reloadPet={() => void loadPet(false)}
+        setPet={setPet}
+        emote={emote}
+        setEmote={setEmote}
+        boardOpen={route === 'leaderboard'}
+        onLogout={logout}
+      />
+    )
+
+  return <Outside auth={auth} route={route} onRetry={() => void checkSession()} onAuthed={(u) => setAuth({ kind: 'in', user: u })} />
+}
+
+/** Logged out (or still checking): the yard as a cinematic backdrop with the pitch and auth over it. */
+function Outside({
+  auth,
+  route,
+  onRetry,
+  onAuthed,
+}: {
+  auth: Exclude<Auth, { kind: 'in' }>
+  route: Route
+  onRetry: () => void
+  onAuthed: (u: User) => void
+}) {
+  const board = useLeaderboard()
+  const closeBoard = useCallback(() => {
+    window.location.hash = '#/'
+  }, [])
+  return (
+    <>
+      <div className="fixed inset-0">
+        <World mode="landing" pet={null} emote={null} leaderboard={board.rows} className="size-full" />
       </div>
-    )
-  }
-
-  if (auth.kind === 'loading') return <FullScreen><Spinner label="Opening the workshop" /></FullScreen>
-  if (auth.kind === 'error')
-    return (
-      <FullScreen>
-        <div className="w-full max-w-[400px]">
-          <ErrorBox title="Can't reach the workshop" message={auth.message} onRetry={() => void checkSession()} />
-        </div>
-      </FullScreen>
-    )
-  if (auth.kind === 'out') return <Landing onAuthed={(u) => setAuth({ kind: 'in', user: u })} />
-
-  return (
-    <div className="min-h-dvh">
-      <TopBar user={auth.user} route={route} onLogout={logout} />
-      {petState.kind === 'loading' && (
-        <div className="grid h-[60dvh] place-items-center">
-          <Spinner label="Finding your bot" />
+      {auth.kind === 'loading' && (
+        <div className="fixed inset-x-0 bottom-10 z-10 flex justify-center">
+          <div className="hud-panel px-4 py-3">
+            <Spinner label="Opening the workshop" />
+          </div>
         </div>
       )}
-      {petState.kind === 'error' && (
-        <div className="safe-x mx-auto max-w-[480px] pt-10">
-          <ErrorBox title="Couldn't load your bot" message={petState.message} onRetry={() => void loadPet(false)} />
+      {auth.kind === 'error' && (
+        <div className="fixed inset-x-4 bottom-10 z-10 mx-auto max-w-[420px]">
+          <div className="hud-panel p-1">
+            <ErrorBox title="Can't reach the workshop" message={auth.message} onRetry={onRetry} />
+          </div>
         </div>
       )}
-      {petState.kind === 'ok' &&
-        (petState.pet.stage === 'egg' ? (
-          <Hatch
-            pet={petState.pet}
-            emote={emote}
-            onHatched={(p) => {
-              setPet(p)
-              setEmote({ kind: 'hatch', at: Date.now() })
-            }}
-          />
-        ) : (
-          <Home pet={petState.pet} setPet={setPet} emote={emote} setEmote={setEmote} />
-        ))}
-    </div>
-  )
-}
-
-function FullScreen({ children }: { children: ReactNode }) {
-  return <div className="safe-x grid min-h-dvh place-items-center">{children}</div>
-}
-
-function TopBar({ user, route, onLogout }: { user: User | null; route: Route; onLogout: () => void }) {
-  return (
-    <header className="safe-x mx-auto flex max-w-[1180px] items-center justify-between gap-3 py-3 sm:py-4" style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}>
-      <a href="#/" className="-ml-1 rounded-lg px-1 py-1.5" aria-label="Kabaadi Bot home">
-        <Logo />
-      </a>
-      <nav className="flex items-center gap-1" aria-label="Main">
-        {route === 'leaderboard' ? (
-          <a href="#/" className="link btn btn-quiet !px-3 text-[14px]">
-            {user ? 'My bot' : 'Log in'}
-          </a>
-        ) : (
-          <a href="#/leaderboard" className="link btn btn-quiet !px-3 text-[14px]">
-            Leaderboard
-          </a>
-        )}
-        {user && (
-          <button type="button" className="btn btn-ghost !min-h-10 !px-3 text-[14px]" onClick={onLogout} title={`Logged in as ${user.username}`}>
-            Log out
-          </button>
-        )}
-      </nav>
-    </header>
+      {auth.kind === 'out' && <Landing onAuthed={onAuthed} />}
+      <Sheet open={route === 'leaderboard'} onClose={closeBoard} title="Hall of bots" side="right">
+        <LeaderboardPanel state={board.state} onRetry={() => void board.reload()} me={null} />
+      </Sheet>
+    </>
   )
 }

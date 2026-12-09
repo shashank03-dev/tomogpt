@@ -1,18 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import type { PetView } from '@shared/types'
-import PetStage from '../pet/PetStage'
 import { api, ApiError } from '../api'
-import type { EmoteState } from './types'
 
-export default function Hatch({
-  pet,
-  emote,
-  onHatched,
-}: {
-  pet: PetView
-  emote: EmoteState
-  onHatched: (pet: PetView) => void
-}) {
+/** Bottom card over the world while the pet is still an egg. */
+export default function HatchCard({ onHatched }: { onHatched: (pet: PetView) => void }) {
   const [name, setName] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -36,20 +27,13 @@ export default function Hatch({
   }
 
   return (
-    <main className="safe-x safe-bottom mx-auto flex max-w-[560px] flex-col items-center pt-2 text-center">
+    <section aria-labelledby="hatch-h" className="hud-panel rivets pointer-events-auto w-full max-w-[480px] p-5 text-center sm:p-6">
       <p className="eyebrow">Bay 01 · Incubator</p>
-      <h1 className="font-display text-balance mt-2 text-[32px] leading-tight font-extrabold sm:text-[40px]">
+      <h1 id="hatch-h" className="font-display mt-2 text-[28px] leading-tight font-extrabold text-balance">
         Your scrap egg is warm
       </h1>
-      <p className="mt-2 max-w-[36ch] text-muted">
-        Something inside is tapping. Name it and crack it open.
-      </p>
-
-      <div className="pegboard panel relative mt-6 h-[46dvh] max-h-[460px] min-h-[280px] w-full overflow-hidden">
-        <PetStage pet={pet} emote={emote} className="absolute inset-0" />
-      </div>
-
-      <form onSubmit={submit} noValidate className="mt-6 flex w-full flex-col gap-3 sm:flex-row">
+      <p className="mt-1 text-[15px] text-muted">Something inside is tapping. Name it and crack it open.</p>
+      <form onSubmit={submit} noValidate className="mt-5 flex flex-col gap-3 sm:flex-row">
         <label htmlFor="hatch-name" className="sr-only">
           Bot name
         </label>
@@ -67,14 +51,14 @@ export default function Hatch({
           aria-invalid={!!error}
           aria-describedby="hatch-msg"
         />
-        <button type="submit" className="btn btn-primary sm:w-40" disabled={pending} aria-busy={pending}>
+        <button type="submit" className="btn btn-primary sm:w-36" disabled={pending} aria-busy={pending}>
           {pending && <span className="spinner !border-black/20 !border-t-black/70" aria-hidden="true" />}
           {pending ? 'Hatching' : 'Hatch'}
         </button>
       </form>
-      <p id="hatch-msg" role={error ? 'alert' : undefined} className={`mt-2 self-start text-[13px] ${error ? 'text-danger' : 'text-dim'}`}>
+      <p id="hatch-msg" role={error ? 'alert' : undefined} className={`mt-2 text-left text-[13px] ${error ? 'text-danger' : 'text-dim'}`}>
         {error ?? `${trimmed.length}/16 characters`}
       </p>
-    </main>
+    </section>
   )
 }

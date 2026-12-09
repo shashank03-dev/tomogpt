@@ -5,7 +5,7 @@ import { categoryCount, relTime, SectionHead, SLOT_LABEL, Swatch } from './commo
 export function BuiltFrom({ parts }: { parts: Part[] }) {
   const sorted = [...parts].sort((a, b) => b.count - a.count)
   return (
-    <section aria-labelledby="built-h" className="panel p-4 sm:p-5">
+    <section aria-labelledby="built-h">
       <SectionHead id="built-h" label="Built from" right={<span className="font-mono text-[12px] text-dim tnum">{parts.length}/8 parts</span>} />
       {sorted.length === 0 ? (
         <EmptyNote>It's only eaten air. Go live and show it something.</EmptyNote>
@@ -31,7 +31,7 @@ export function BuiltFrom({ parts }: { parts: Part[] }) {
 
 export function MealsLog({ meals, total }: { meals: Meal[]; total: number }) {
   return (
-    <section aria-labelledby="meals-h" className="panel p-4 sm:p-5">
+    <section aria-labelledby="meals-h">
       <SectionHead id="meals-h" label="Recent meals" right={<span className="font-mono text-[12px] text-dim tnum">{total} total</span>} />
       {meals.length === 0 ? (
         <EmptyNote>No meals yet. The first thing it eats shows up here.</EmptyNote>

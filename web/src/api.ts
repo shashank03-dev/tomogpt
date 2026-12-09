@@ -1,4 +1,4 @@
-import type { CareAction, Emote, LeaderboardRow, PetView } from '@shared/types'
+import type { CareAction, Emote, LeaderboardRow, PetView, PickupKind } from '@shared/types'
 
 export interface User {
   username: string
@@ -68,6 +68,8 @@ export const api = {
     request<{ pet: PetView; emote: Emote }>('POST', '/api/pet/care', { action }, { authed: true }),
   timeskip: (hours: number) =>
     request<{ pet: PetView }>('POST', '/api/pet/timeskip', { hours }, { authed: true }),
+  scavenge: (kind: PickupKind) =>
+    request<{ pet: PetView }>('POST', '/api/pet/scavenge', { kind }, { authed: true }),
   chat: (message: string) =>
     request<{ reply: string; pet: PetView }>('POST', '/api/chat', { message }, { authed: true }),
   leaderboard: () => request<{ rows: LeaderboardRow[] }>('GET', '/api/leaderboard'),
