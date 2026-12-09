@@ -10,6 +10,7 @@ import { livePersona } from './persona.ts'
 import { genai, safeErr } from './chat.ts'
 
 export const LIVE_MODEL = process.env.LIVE_MODEL || 'gemini-3.8-live'
+const LIVE_MODELS = [...new Set([LIVE_MODEL, 'gemini-4-live'])]
 const MAX_SESSION_MS = 10 * 60_000
 const MAX_FRAME_B64 = 400_000
 const MAX_AUDIO_BYTES = 64_000
@@ -182,43 +183,54 @@ async function runSession(ws: WebSocket, user: { id: number; username: string })
   if (!pet) return fail('No pet found.')
   if (!pet.hatched_at) return fail('Hatch your egg first.')
 
-  try {
-    const { view, trait } = await promptFacts(pet)
-    session = await genai().live.connect({
-      model: LIVE_MODEL,
-      config: {
-        responseModalities: [Modality.AUDIO],
-        systemInstruction: livePersona(view, trait),
-        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: process.env.LIVE_VOICE || 'Puck' } } },
-        inputAudioTranscription: {},
-        outputAudioTranscription: {},
-        contextWindowCompression: { slidingWindow: {} },
-        tools,
-      },
-      callbacks: {
-        onmessage: (m: LiveServerMessage) => void onGemini(m),
-        onerror: (e: unknown) => {
-          console.error('[live] gemini error', safeErr((e as { error?: unknown })?.error ?? e))
-          fail('The pet lost its connection. Tap Go live to try again.')
+  const { view, trait } = await promptFacts(pet).catch(() => ({ view: null, trait: '' }))
+  if (!view) return fail('Could not load your pet. Try again.')
+  let model = ''
+  let connected = false
+  // A busy model (it happens) falls through to the next one instead of failing the session.
+  for (const candidate of LIVE_MODELS) {
+    try {
+      session = await genai().live.connect({
+        model: candidate,
+        config: {
+          responseModalities: [Modality.AUDIO],
+          systemInstruction: livePersona(view, trait),
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: process.env.LIVE_VOICE || 'Puck' } } },
+          inputAudioTranscription: {},
+          outputAudioTranscription: {},
+          contextWindowCompression: { slidingWindow: {} },
+          tools,
         },
-        onclose: (e: { code?: number; reason?: string }) => {
-          if (!closed) {
+        callbacks: {
+          onmessage: (m: LiveServerMessage) => void onGemini(m),
+          // Errors and closes while a connect attempt fails are handled by the loop, not here.
+          onerror: (e: unknown) => {
+            if (!connected || model !== candidate) return
+            console.error('[live] gemini error', safeErr((e as { error?: unknown })?.error ?? e))
+            fail('The pet lost its connection. Tap Go live to try again.')
+          },
+          onclose: (e: { code?: number; reason?: string }) => {
+            if (!connected || model !== candidate || closed) return
             console.warn('[live] gemini closed', e?.code, e?.reason)
             send({ type: 'error', message: 'Live session ended. Tap Go live to start again.' })
             cleanup()
-          }
+          },
         },
-      },
-    })
-  } catch (e) {
-    console.error('[live] connect failed', safeErr(e))
-    return fail('Could not reach the pet brain. Try again in a moment.')
+      })
+      model = candidate
+      connected = true
+      break
+    } catch (e) {
+      console.warn(`[live] ${candidate} connect failed:`, safeErr(e).slice(0, 160))
+      if (closed) return
+    }
   }
+  if (!session || !connected) return fail('Could not reach the pet brain. Try again in a moment.')
   if (closed) {
-    session.close()
+    session.close() // the browser left while we were connecting
     return
   }
-  console.log(`[live] session open user=${user.username} model=${LIVE_MODEL}`)
+  console.log(`[live] session open user=${user.username} model=${model}`)
   send({ type: 'ready' })
   // Ask it to greet first so the judge hears the pet straight away.
   session.sendRealtimeInput({ text: '(Your owner just opened the live view. Greet them.)' })
