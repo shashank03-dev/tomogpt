@@ -11,6 +11,20 @@ A robot pet you feed with real junk you show it on camera. What you feed it beco
 
 ## What it does
 
+The whole app is a 3D open world: a night scrapyard your bot lives in. Drive it around with **WASD / arrow keys** (Shift to boost), or click the ground to drive there. Care happens at places in the yard, not on buttons in a list:
+
+| Place | What it does |
+|---|---|
+| Snack heap | Snack (+ Belly) |
+| Charging dock | Charge (+ Battery) |
+| Play pad | Play (+ Mood) |
+| Live screen | Go live: talk to the bot and feed it real objects on camera. Your camera shows on the big screen |
+| Hall of bots | The top 3 bots on the public leaderboard, as statues |
+
+Drive up to a place and press **E** (or use the buttons at the bottom). Glowing scrap is scattered around the yard: bolts (+ Belly), battery cells (+ Battery) and gears (+ Mood). Drive over them to collect them.
+
+**Talk to it while you play.** In a live session you can say "go charge yourself" or "let's go to the snack heap", and the bot drives there by itself. When it arrives somewhere or picks up scrap, it comments out loud.
+
 1. **Hatch.** Sign up and your bot starts as a scrap-metal egg. Name it and it hatches.
 2. **Feed it real junk.** Press **Go live**, then talk to it and hold any object up to the camera: a biscuit, a spoon, a charger. The bot sees the object, says what it is, decides yum or yuck, and eats it.
 3. **It becomes what it eats.** Every kind of thing grows its own 3D body part, tinted with the object's real color:
@@ -40,17 +54,17 @@ Its personality comes from its main diet and how you treat it ("Sunny Iron Gut",
 | Real backend, AI only through the backend, no keys in the browser | Node server (Hono). Gemini is called only from the server. The browser's voice/camera link goes to our own WebSocket, and the server relays it to Gemini Live |
 | Bonus: AI chat with a personality from recent care | Gemini Live voice chat + typed chat, both get the current stats, diet, personality and recent care |
 | Bonus: public leaderboard of the happiest pets | `/#/leaderboard`, no login needed |
-| Bonus: play through device sensors | Mic + camera for Live. Shake your phone to play |
+| Bonus: play through device sensors | Mic + camera for Live (voice commands drive the bot around the world). Shake your phone to play |
 | Bonus: growth stages | Egg, Bitling, Bot, Mech, based on meals and care |
 
 **Fast-forward (demo):** the Home screen has a "Fast-forward time" control. It moves the bot's clock forward up to 24 hours, so judges can watch the stats drop without waiting.
 
 ## Tech stack
 
-- **Front end:** React 19, Vite, Tailwind CSS v4, Motion, React Three Fiber + drei (the 3D bot is built from code, with no downloaded models)
+- **Front end:** React 19, Vite, Tailwind CSS v4, Motion, React Three Fiber + drei
 - **Voice and camera:** AudioWorklet mic capture (16 kHz PCM), Web Audio playback (24 kHz PCM), camera frames at 1 per second, DeviceMotion for shake
 - **Back end:** Node 24, Hono, `ws`, `@google/genai`
-- **AI:** Gemini Live API `gemini-3.8-live` (native audio, sees camera frames, calls tools `eat_object` and `do_trick`). Typed chat uses `gemini-3.8-flash`
+- **AI:** Gemini Live API `gemini-3.8-live` (native audio, sees camera frames, calls tools `eat_object`, `go_to` and `do_trick`). Typed chat uses `gemini-3.8-flash`
 - **Database:** Neon Postgres (set up through the Vercel marketplace)
 - **Hosting:** Render web service (serves the built front end, the API and the WebSocket relay over HTTPS)
 
@@ -87,7 +101,3 @@ npm test          # unit tests for the pet logic
 npm run typecheck
 npm run build && npm start   # production build, served by the Node server
 ```
-
-## Original design
-
-The bot, its name and all of its artwork are original. It's built from 3D primitives in code. No characters, names or art from any existing virtual pet product or franchise.
