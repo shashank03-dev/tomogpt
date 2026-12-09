@@ -5,9 +5,9 @@ import { WebSocket, WebSocketServer } from 'ws'
 import { ZONES, type ClientMsg, type ServerMsg } from '../../shared/types.ts'
 import { tokenFromCookieHeader, userFromToken } from '../auth.ts'
 import { normalizeMeal } from '../pet/logic.ts'
-import { eat, petForUser, promptFacts } from '../pet/store.ts'
+import { eat, petForUser, promptFacts, rememberAbout } from '../pet/store.ts'
 import { livePersona } from './persona.ts'
-import { genai, safeErr } from './chat.ts'
+import { genaiPool, safeErr } from './chat.ts'
 
 export const LIVE_MODEL = process.env.LIVE_MODEL || 'gemini-3.8-live'
 const LIVE_MODELS = [...new Set([LIVE_MODEL, 'gemini-4-live'])]
@@ -52,6 +52,15 @@ const tools: Tool[] = [
             },
           },
           required: ['place'],
+        },
+      },
+      {
+        name: 'remember_owner',
+        description: 'Save one short thing worth remembering about your owner (their name, what they do, what they like, how they feel today). It is kept for every future chat.',
+        parameters: {
+          type: Type.OBJECT,
+          properties: { note: { type: Type.STRING, description: 'Under 15 words, e.g. "Called Asha, studies design, loves mango lassi".' } },
+          required: ['note'],
         },
       },
       {
@@ -187,10 +196,13 @@ async function runSession(ws: WebSocket, user: { id: number; username: string })
   if (!view) return fail('Could not load your pet. Try again.')
   let model = ''
   let connected = false
-  // A busy model (it happens) falls through to the next one instead of failing the session.
-  for (const candidate of LIVE_MODELS) {
+  let attempt = -1
+  // Try each model on each key (keys rotate per session to spread load); a busy model or key falls through.
+  const pool = genaiPool()
+  const attempts = LIVE_MODELS.flatMap((m) => pool.map((ai, k) => ({ m, ai, k })))
+  for (const [i, { m: candidate, ai, k }] of attempts.entries()) {
     try {
-      session = await genai().live.connect({
+      session = await ai.live.connect({
         model: candidate,
         config: {
           responseModalities: [Modality.AUDIO],
@@ -205,23 +217,24 @@ async function runSession(ws: WebSocket, user: { id: number; username: string })
           onmessage: (m: LiveServerMessage) => void onGemini(m),
           // Errors and closes while a connect attempt fails are handled by the loop, not here.
           onerror: (e: unknown) => {
-            if (!connected || model !== candidate) return
+            if (!connected || attempt !== i) return
             console.error('[live] gemini error', safeErr((e as { error?: unknown })?.error ?? e))
             fail('The pet lost its connection. Tap Go live to try again.')
           },
           onclose: (e: { code?: number; reason?: string }) => {
-            if (!connected || model !== candidate || closed) return
+            if (!connected || attempt !== i || closed) return
             console.warn('[live] gemini closed', e?.code, e?.reason)
             send({ type: 'error', message: 'Live session ended. Tap Go live to start again.' })
             cleanup()
           },
         },
       })
-      model = candidate
+      model = `${candidate} key#${k}`
+      attempt = i
       connected = true
       break
     } catch (e) {
-      console.warn(`[live] ${candidate} connect failed:`, safeErr(e).slice(0, 160))
+      console.warn(`[live] ${candidate} key#${k} connect failed:`, safeErr(e).slice(0, 160))
       if (closed) return
     }
   }
@@ -233,7 +246,11 @@ async function runSession(ws: WebSocket, user: { id: number; username: string })
   console.log(`[live] session open user=${user.username} model=${model}`)
   send({ type: 'ready' })
   // Ask it to greet first so the judge hears the pet straight away.
-  session.sendRealtimeInput({ text: '(Your owner just opened the live view. Greet them.)' })
+  session.sendRealtimeInput({
+    text: view.about
+      ? '(Your owner just opened the live view. Greet them by what you know about them.)'
+      : '(Your owner just opened the live view and you know nothing about them yet. Greet them and ask your first getting-to-know-you question.)',
+  })
   for (const p of pending.splice(0)) Buffer.isBuffer(p) ? forwardAudio(session, p) : forward(session, p)
 
   async function onGemini(m: LiveServerMessage) {
@@ -281,6 +298,13 @@ async function runSession(ws: WebSocket, user: { id: number; username: string })
         if (!zone) return { error: 'Unknown place.' }
         send({ type: 'go', zone })
         return { result: `Driving to the ${zone} now. The owner sees you go there.` }
+      }
+      if (name === 'remember_owner') {
+        const note = String(args.note ?? '').replace(/\s+/g, ' ').trim().slice(0, 160)
+        if (!note) return { error: 'Empty note.' }
+        const pet = await rememberAbout(user.id, note)
+        send({ type: 'pet', pet })
+        return { result: 'Remembered.', everythingYouKnow: pet.about }
       }
       if (name === 'do_trick') {
         const trick = TRICKS.find((t) => t === args.trick) ?? 'dance'

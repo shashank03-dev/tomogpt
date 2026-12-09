@@ -4,12 +4,30 @@ import { logChat, promptFacts, recentChat, type PetRow } from '../pet/store.ts'
 
 export const CHAT_MODEL = process.env.CHAT_MODEL || 'gemini-3.8-flash'
 
-let client: GoogleGenAI | null = null
+// Several keys spread the load: GEMINI_API_KEYS (comma separated) first, then GEMINI_API_KEY.
+let clients: GoogleGenAI[] | null = null
+let turn = 0
+function allClients(): GoogleGenAI[] {
+  if (!clients) {
+    const keys = [...(process.env.GEMINI_API_KEYS ?? '').split(','), process.env.GEMINI_API_KEY ?? '']
+      .map((k) => k.trim())
+      .filter(Boolean)
+    if (keys.length === 0) throw new Error('GEMINI_API_KEY is not set')
+    clients = [...new Set(keys)].map((apiKey) => new GoogleGenAI({ apiKey, apiVersion: 'v1beta' }))
+  }
+  return clients
+}
+
+/** Every client, starting from the next one in turn, so callers can fail over across keys. */
+export function genaiPool(): GoogleGenAI[] {
+  const all = allClients()
+  const start = turn++ % all.length
+  return [...all.slice(start), ...all.slice(0, start)]
+}
+
+/** The next client in turn. */
 export function genai(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY
-  if (!apiKey) throw new Error('GEMINI_API_KEY is not set')
-  client ??= new GoogleGenAI({ apiKey, apiVersion: 'v1beta' })
-  return client
+  return genaiPool()[0]
 }
 
 /** Error text that is safe to log: never the raw object, which can carry the request URL with the key. */

@@ -18,7 +18,7 @@ The whole app is a 3D open world at dusk. It opens on a small glowing island wit
 
 Your bot is **R4X**, a rolling ball robot with a glass dome head.
 
-**It gets to know you.** Right after hatching, the bot asks you to tell it about yourself (what you do, what you like, what's on your mind). That goes into both the typed chat and the live voice, so it talks to *you*. You can skip it or edit it later in Bot info. In a live session it also watches your face and voice and goes softer when you look tired or stressed.
+**It gets to know you, out loud.** Clicking start (or hatching) asks for your mic and camera and opens a voice chat straight away. The bot greets you and asks questions one at a time (what to call you, what you do, what you love, how your day is going), and saves what it learns by itself. That memory goes into every later voice and typed chat, so it talks to *you*. No mic? A typed "tell me about you" card shows instead, and you can edit the note in Bot info. While live it also watches your face and voice and goes softer when you look tired or stressed.
 
 The screen keeps only what you need: stats top left (click the name for diet, personality and the about-you note), one menu top right (leaderboard, fast-forward, log out), and **Go live** with a small chat button bottom right. Care happens at places in the world, not on buttons:
 
@@ -65,7 +65,7 @@ Its personality comes from its main diet and how you treat it ("Sunny Iron Gut",
 | State saved in a database | Neon Postgres: users, sessions, pets, meals, care events, chat messages |
 | Pet visibly reacts to its state | The 3D face and body language change for happy, neutral, sad, hungry and tired. Parts grow as it eats |
 | Real backend, AI only through the backend, no keys in the browser | Node server (Hono). Gemini is called only from the server. The browser's voice/camera link goes to our own WebSocket, and the server relays it to Gemini Live |
-| Bonus: AI chat with a personality from recent care | Gemini Live voice chat + typed chat, both get the current stats, diet, personality and recent care |
+| Bonus: AI chat with a personality from recent care | Gemini Live voice chat + typed chat, both get the current stats, diet, personality, recent care and what the bot has learned about its owner (it asks, and saves answers with a `remember_owner` tool) |
 | Bonus: public leaderboard of the happiest pets | `/#/leaderboard`, no login needed |
 | Bonus: play through device sensors | Mic + camera for Live (voice commands drive the bot around the world). Shake your phone to play |
 | Bonus: growth stages | Egg, Bitling, Bot, Mech, based on meals and care |
@@ -88,7 +88,7 @@ Its personality comes from its main diet and how you treat it ("Sunny Iron Gut",
 - **Front end:** React 19, Vite, Tailwind CSS v4, Motion, React Three Fiber + drei (the world and the 3D letters are built in code)
 - **Voice and camera:** AudioWorklet mic capture (16 kHz PCM), Web Audio playback (24 kHz PCM), camera frames at 1 per second, DeviceMotion for shake
 - **Back end:** Node 24, Hono, `ws`, `@google/genai`
-- **AI:** Gemini Live API `gemini-3.8-live` (native audio, sees camera frames, calls tools `eat_object`, `go_to` and `do_trick`), falling back to `gemini-4-live` if the first model is busy. Typed chat uses `gemini-3.8-flash`, falling back to `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite` and `gemini-3.5-flash` with a 10 second timeout when a model is overloaded (a failed model is skipped for 2 minutes)
+- **AI:** Gemini Live API `gemini-3.8-live` (native audio, sees camera frames, calls tools `eat_object`, `go_to` and `do_trick`), falling back to `gemini-4-live` if the first model is busy. Several API keys can be set (`GEMINI_API_KEYS`); sessions rotate across them and fail over key by key. Typed chat uses `gemini-3.8-flash`, falling back to `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite` and `gemini-3.5-flash` with a 10 second timeout when a model is overloaded (a failed model is skipped for 2 minutes)
 - **Database:** Neon Postgres (set up through the Vercel marketplace)
 - **Hosting:** front end on Vercel (`/api/*` is proxied to the backend, so login cookies stay first-party). Back end on a Render web service (API + the Gemini Live WebSocket relay). Vercel can't proxy WebSockets, so the browser gets a one-time, 60-second ticket from `/api/live/ticket` and opens the socket to Render directly. Render only accepts sockets from allowed origins
 

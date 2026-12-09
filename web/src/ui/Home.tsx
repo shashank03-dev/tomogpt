@@ -279,7 +279,8 @@ export default function Home({
   const fade = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.3, ease: [0.23, 1, 0.32, 1] as const } }
   const showHud = !!pet && !isEgg
   // Right after hatch the bot asks about its owner once (null = not asked yet).
-  const askAbout = showHud && pet.about === null
+  // While live, the bot asks by voice instead; the typed card is the fallback.
+  const askAbout = showHud && pet.about === null && !liveActive
 
   return (
     <>
@@ -306,7 +307,16 @@ export default function Home({
           className="size-full"
         />
       </div>
-      {intro !== 'done' && <Intro ready={assets && !!pet} onStart={() => setIntro('swoop')} />}
+      {intro !== 'done' && (
+        <Intro
+          ready={assets && !!pet}
+          onStart={() => {
+            setIntro('swoop')
+            // The start click is the user gesture that lets the browser ask for mic + camera: talk from the first second.
+            if (pet && pet.stage !== 'egg') void live.start({ camera: true })
+          }}
+        />
+      )}
 
       <div
         className="hud pointer-events-none fixed inset-0 z-10 transition-opacity duration-300"
@@ -359,6 +369,8 @@ export default function Home({
                 onHatched={(p) => {
                   setPet(p)
                   setEmote({ kind: 'hatch', at: Date.now() })
+                  // Straight into a voice chat: the new bot greets you and asks about you.
+                  void live.start({ camera: true })
                 }}
               />
             </motion.div>

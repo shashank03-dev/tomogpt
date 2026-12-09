@@ -97,6 +97,15 @@ async function saveStats(tx: Tx, petId: number, s: Stats) {
   await tx`update pets set belly = ${s.belly}, battery = ${s.battery}, mood = ${s.mood}, stats_at = now() where id = ${petId}`
 }
 
+/** Adds a note the bot learned in conversation, keeping the newest 500 characters. */
+export async function rememberAbout(userId: number, note: string): Promise<PetView> {
+  const [p] = await sql<PetRow[]>`
+    update pets p set about = right(trim(both '; ' from coalesce(p.about, '') || '; ' || ${note}), 500) from users u
+    where p.user_id = ${userId} and u.id = p.user_id returning ${PET_COLS}`
+  if (!p) throw new PetError(404, 'No pet found')
+  return viewOf(p)
+}
+
 /** Saves what the owner told the bot about themselves. '' means they skipped it. */
 export async function setAbout(userId: number, about: string): Promise<PetView> {
   const [p] = await sql<PetRow[]>`
