@@ -1245,7 +1245,8 @@ export default function World(props: WorldProps) {
       <style>{CSS}</style>
       <Canvas
         dpr={[1, 1.75]}
-        shadows
+        // PCF: what three 0.187 already falls back to from R3F's default soft type (which it removed), minus the warning
+        shadows="percentage"
         frameloop={hidden ? 'never' : 'always'}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         camera={{ fov: 45, near: 0.1, far: 400, position: [18, 9, 18] }}

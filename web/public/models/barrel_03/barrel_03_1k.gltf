@@ -21,18 +21,7 @@
   "materials": [
     {
       "doubleSided": true,
-      "name": "barrel_03",
-      "normalTexture": {
-        "index": 0
-      },
-      "pbrMetallicRoughness": {
-        "baseColorTexture": {
-          "index": 1
-        },
-        "metallicRoughnessTexture": {
-          "index": 2
-        }
-      }
+      "name": "barrel_03"
     }
   ],
   "meshes": [
@@ -51,37 +40,6 @@
       ]
     }
   ],
-  "textures": [
-    {
-      "sampler": 0,
-      "source": 0
-    },
-    {
-      "sampler": 0,
-      "source": 1
-    },
-    {
-      "sampler": 0,
-      "source": 2
-    }
-  ],
-  "images": [
-    {
-      "mimeType": "image/jpeg",
-      "name": "barrel_03_nor_gl",
-      "uri": "textures/barrel_03_nor_gl_1k.jpg"
-    },
-    {
-      "mimeType": "image/jpeg",
-      "name": "barrel_03_diff",
-      "uri": "textures/barrel_03_diff_1k.jpg"
-    },
-    {
-      "mimeType": "image/jpeg",
-      "name": "barrel_03_metal-barrel_03_rough",
-      "uri": "textures/barrel_03_arm_1k.jpg"
-    }
-  ],
   "accessors": [
     {
       "bufferView": 0,
@@ -94,7 +52,7 @@
       ],
       "min": [
         -0.31697171926498413,
-        -1.1793932941372987e-7,
+        -1.1793932941372987e-07,
         -0.31929945945739746
       ],
       "type": "VEC3"
@@ -138,12 +96,6 @@
       "buffer": 0,
       "byteLength": 8838,
       "byteOffset": 36032
-    }
-  ],
-  "samplers": [
-    {
-      "magFilter": 9729,
-      "minFilter": 9987
     }
   ],
   "buffers": [

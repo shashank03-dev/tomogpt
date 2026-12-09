@@ -16,7 +16,7 @@ restoreShaderChunks()
 
 // Spline scene units (Robot group of the original file): Body radius 86.475 at the origin, collars at
 // y 71.9 / 75.9, Helmet + Eyes at y 113.6. K maps them onto our body radius R.
-const R = 0.66 // body radius; the ball sits on the ground
+const R = 0.66 // body radius; the ball sits on the ground (R4XFallback in Robot.tsx uses the same size)
 const K = R / 86.475
 const COLLAR_SY = 74 // collar group pivot, spline units above the body centre
 const NECK_SY = 80 // head pivot (top of the collar)
@@ -139,16 +139,6 @@ function useR4XParts() {
     for (const o of all) o.traverse((m) => { if ((m as THREE.Mesh).isMesh) { m.castShadow = true; m.receiveShadow = true } })
     return { body, helmet, eyes, collars }
   }, [nodes])
-}
-
-/** Shown while the scene file loads. */
-export function R4XFallback() {
-  return (
-    <mesh position={[0, R, 0]}>
-      <sphereGeometry args={[R, 32, 20]} />
-      <meshStandardMaterial color="#f2f1ee" roughness={0.6} />
-    </mesh>
-  )
 }
 
 function stadium(p: THREE.Path, w: number, h: number) {

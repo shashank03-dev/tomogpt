@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
@@ -9,7 +9,9 @@ import {
   makeStarGeometry, makeStripeTexture, makeWingGeometry, safeColor, smooth, wrapPi,
 } from './kit'
 import { GRADIENT, INK, addInk, toon } from './toon'
-import R4X, { R4XFallback } from './R4X'
+import './r4xChunks' // lock three's shader chunks before the lazy Spline loader can touch them
+// R4X pulls in the Spline loader (~1.3 MB); load it after the first frame so the island paints first.
+const R4X = lazy(() => import('./R4X'))
 
 export type EmoteInput = { kind: Emote; at: number; color?: string } | null
 type Kind = Emote | 'poke'
@@ -33,6 +35,18 @@ export interface RobotInputs {
 export function speciesOf(inp: RobotInputs): Species {
   const s = inp.species ?? inp.pet?.species
   return s && (SPECIES as readonly string[]).includes(s) ? s : 'sprocket'
+}
+
+const FALLBACK_R = 0.66 // R4X body radius (R in R4X.tsx)
+
+/** Shown while R4X and its scene file load. */
+function R4XFallback() {
+  return (
+    <mesh position={[0, FALLBACK_R, 0]}>
+      <sphereGeometry args={[FALLBACK_R, 32, 20]} />
+      <meshStandardMaterial color="#f2f1ee" roughness={0.6} />
+    </mesh>
+  )
 }
 
 /** Every species renders as R4X for now; `species` is still accepted but no longer changes the look. */
