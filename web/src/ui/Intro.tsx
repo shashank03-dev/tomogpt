@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useProgress } from '@react-three/drei'
 import { BRAND } from '../brand'
 
@@ -8,6 +8,8 @@ import { BRAND } from '../brand'
  * Space calls onStart once; the overlay then fades itself out. Unmount it when the World reports onIntroDone.
  */
 export interface IntroProps {
+  /** Controls shown on the island before entering (hatch, talk). They take their own clicks. */
+  children?: ReactNode
   /** Everything needed to play is loaded (World onAssetsReady fired and the pet is in). */
   ready: boolean
   /** User started. Set the World's intro to 'swoop' here. */
@@ -48,6 +50,8 @@ const CSS = `
 .tp-intro-bar { width: 150px; height: 8px; margin-top: 6px; border-radius: 999px; border: 2px solid #fff; overflow: hidden; }
 .tp-intro-fill { height: 100%; background: #fff; transition: width 240ms ease; }
 .tp-intro-pct { font: 600 12px/1 ui-monospace, "SF Mono", Menlo, monospace; font-variant-numeric: tabular-nums; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.7; margin-top: 4px; }
+.tp-intro-extra { font-family: var(--font-sans); color: var(--color-ink); position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 2; pointer-events: auto; width: min(480px, calc(100vw - 32px)); display: grid; justify-items: center; gap: 10px; }
+.tp-intro[data-gone="true"] .tp-intro-extra { pointer-events: none; }
 .tp-intro-brand { position: absolute; left: 24px; top: 18px; font-size: 30px; letter-spacing: 0.06em; pointer-events: none; opacity: 0.9; }
 @media (max-width: 640px) {
   .tp-intro-note { transform: translate(-50%, calc(-50vh + 56px)); left: 50%; top: 50%; gap: 4px; }
@@ -60,7 +64,7 @@ const CSS = `
 @media (prefers-reduced-motion: reduce) { .tp-intro-big { animation: none; } .tp-intro { transition-duration: 200ms; } }
 `
 
-export default function Intro({ ready, onStart, progress }: IntroProps) {
+export default function Intro({ ready, onStart, progress, children }: IntroProps) {
   useHandFont()
   const loader = useProgress()
   const [gone, setGone] = useState(false)
@@ -89,7 +93,7 @@ export default function Intro({ ready, onStart, progress }: IntroProps) {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' && e.key !== ' ' && e.code !== 'Space') return
       const t = e.target as HTMLElement | null
-      if (t && t !== hit.current && t.closest('input, textarea, select, [contenteditable="true"]')) return
+      if (t && t !== hit.current && t.closest('input, textarea, select, button, a, [contenteditable="true"]')) return
       e.preventDefault()
       startRef.current()
     }
@@ -138,6 +142,7 @@ export default function Intro({ ready, onStart, progress }: IntroProps) {
         </svg>
       </div>
       <div className="tp-intro-brand" aria-hidden="true">{BRAND}</div>
+      {children && !gone && <div className="tp-intro-extra">{children}</div>}
     </div>
   )
 }

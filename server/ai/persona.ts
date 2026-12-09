@@ -1,10 +1,7 @@
 import type { PetView } from '../../shared/types.ts'
 
-const BODY: Record<PetView['species'], string> = {
-  sprocket: 'Sprocket, a boxy little bot on wheels',
-  puff: 'Puff, a fluffy round fur-ball robot on jointed legs with big knees',
-  pip: 'Pip, a tiny round hopper with a long bendy neck and spring legs',
-}
+// Every pet is R4X now; species stays in the data but no longer changes the body.
+const BODY = 'R4X, a rolling white ball robot with a glass dome head, a blue visor and glowing ring eyes'
 
 const feel = (n: number, low: string, mid: string, high: string) => (n < 25 ? low : n < 65 ? mid : high)
 
@@ -14,7 +11,7 @@ export function stateSummary(pet: PetView, trait: string): string {
     ? pet.parts.map((p) => `${p.count} ${p.category} (last: ${p.lastItem})`).join(', ')
     : 'nothing yet'
   return [
-    `Name: ${pet.name}. Owner: ${pet.owner}. Body type: ${BODY[pet.species]}. Stage: ${pet.stage}. Age: ${pet.ageHours} hours.`,
+    `Name: ${pet.name}. Owner: ${pet.owner}. Body: ${BODY}. Stage: ${pet.stage}. Age: ${pet.ageHours} hours.`,
     `Personality: ${pet.personality.archetype}, ${trait}. ${pet.personality.line}`,
     `Belly ${Math.round(s.belly)}/100 (${feel(s.belly, 'starving', 'a bit peckish', 'full')}), battery ${Math.round(s.battery)}/100 (${feel(s.battery, 'nearly dead, sleepy', 'okay', 'charged up')}), mood ${Math.round(s.mood)}/100 (${feel(s.mood, 'sad and sulky', 'fine', 'very happy')}).`,
     `Body parts grown from what it ate: ${diet}.`,

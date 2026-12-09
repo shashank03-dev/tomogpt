@@ -261,7 +261,9 @@ async function runSession(ws: WebSocket, user: { id: number; username: string })
         const b64 = part.inlineData?.data
         if (b64 && ws.readyState === WebSocket.OPEN) ws.send(Buffer.from(b64, 'base64'), { binary: true })
       }
-      if (sc.inputTranscription?.text) send({ type: 'transcript', who: 'user', text: sc.inputTranscription.text })
+      // Drop recognizer markers like <noise>, <no speech> and {pause}; they aren't words the owner said.
+      const heard = sc.inputTranscription?.text?.replace(/<[^>]*>|\{[^}]*\}/g, '')
+      if (heard?.trim()) send({ type: 'transcript', who: 'user', text: heard })
       if (sc.outputTranscription?.text) send({ type: 'transcript', who: 'pet', text: sc.outputTranscription.text })
       if (sc.turnComplete) send({ type: 'turn_complete' })
     }

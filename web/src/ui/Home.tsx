@@ -313,9 +313,23 @@ export default function Home({
           onStart={() => {
             setIntro('swoop')
             // The start click is the user gesture that lets the browser ask for mic + camera: talk from the first second.
-            if (pet && pet.stage !== 'egg') void live.start({ camera: true })
+            if (pet && pet.stage !== 'egg' && !liveActive) void live.start({ camera: true })
           }}
-        />
+        >
+          {/* Before entering the world: hatch and talk right here on the island. */}
+          {pet && isEgg && (
+            <HatchCard
+              onHatched={(p) => {
+                setPet(p)
+                setEmote({ kind: 'hatch', at: Date.now() })
+                void live.start({ camera: true })
+              }}
+            />
+          )}
+          {pet && !isEgg && (
+            <IslandTalk status={live.status} name={pet.name} onTalk={() => void live.start({ camera: true })} onEnd={() => live.stop()} />
+          )}
+        </Intro>
       )}
 
       <div
@@ -665,3 +679,34 @@ function Menu({
     </div>
   )
 }
+
+/** Talk to the bot on the opening island, before entering the world. Hand-lettered to match the start label. */
+function IslandTalk({ status, name, onTalk, onEnd }: { status: string; name: string; onTalk: () => void; onEnd: () => void }) {
+  if (status === 'live' || status === 'connecting') {
+    return (
+      <div className="flex items-center gap-4" role="status">
+        <span className="font-display flex items-center gap-2 text-[26px] text-white">
+          <span className="size-2.5 animate-pulse rounded-full bg-[#ff7a5c]" aria-hidden="true" />
+          {status === 'live' ? `${name} is listening` : `Waking ${name} up…`}
+        </span>
+        <button type="button" onClick={onEnd} className="font-display text-[24px] text-white/70 underline decoration-white/30 underline-offset-4 hover:text-white">
+          stop
+        </button>
+      </div>
+    )
+  }
+  return (
+    <button
+      type="button"
+      onClick={onTalk}
+      className="font-display flex min-h-12 items-center gap-2.5 rounded-full border-2 border-white px-6 text-[28px] leading-none text-white transition-colors hover:bg-white hover:text-[#1c1030] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#ffb27a] active:scale-[0.97]"
+    >
+      <svg width="18" height="22" viewBox="0 0 18 22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+        <rect x="5" y="1.5" width="8" height="12" rx="4" />
+        <path d="M1.5 10.5a7.5 7.5 0 0015 0M9 18v3" />
+      </svg>
+      {status === 'error' ? `Try talking to ${name} again` : `Talk to ${name} first`}
+    </button>
+  )
+}
+
