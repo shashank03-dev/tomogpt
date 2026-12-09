@@ -61,6 +61,8 @@ export interface PetView {
   name: string
   owner: string
   species: Species
+  // What the owner told the bot about themselves at the start (likes, what they do). null = not asked yet, '' = skipped.
+  about: string | null
   stage: Stage
   stats: Stats
   expression: Expression

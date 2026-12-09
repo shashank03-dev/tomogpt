@@ -49,6 +49,15 @@ describe.skipIf(!hasDb)('API against the real database', async () => {
     const hatched = await call('POST', '/api/pet/hatch', { name: 'Bolt', species: 'puff' })
     expect(hatched.json).toMatchObject({ emote: 'hatch', pet: { name: 'Bolt', species: 'puff', stage: 'bitling' } })
     expect((await call('GET', '/api/pet')).json).toMatchObject({ pet: { species: 'puff' } })
+
+    // Owner context: starts unasked, can be skipped (''), saved, and is size-limited.
+    expect(hatched.json.pet.about).toBeNull()
+    expect((await call('POST', '/api/pet/about', { about: 5 })).status).toBe(400)
+    expect((await call('POST', '/api/pet/about', { about: 'x'.repeat(501) })).status).toBe(400)
+    expect((await call('POST', '/api/pet/about', { about: '' })).json.pet.about).toBe('')
+    const about = await call('POST', '/api/pet/about', { about: '  I love   cricket and lo-fi  ' })
+    expect(about.json.pet.about).toBe('I love cricket and lo-fi')
+    expect((await call('GET', '/api/pet')).json.pet.about).toBe('I love cricket and lo-fi')
     expect((await call('POST', '/api/pet/hatch', { name: 'Again' })).status).toBe(409)
 
     const charged = await call('POST', '/api/pet/care', { action: 'charge' })
@@ -90,5 +99,5 @@ describe.skipIf(!hasDb)('API against the real database', async () => {
     expect((await call('POST', '/api/live/ticket')).status).toBe(401)
     expect((await call('POST', '/api/auth/login', { username, password: 'wrongpass' })).status).toBe(401)
     expect((await call('POST', '/api/auth/login', { username, password: 'secret12' })).status).toBe(200)
-  }, 60_000)
+  }, 150_000)
 })

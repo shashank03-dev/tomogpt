@@ -18,7 +18,8 @@ export function stateSummary(pet: PetView, trait: string): string {
     `Personality: ${pet.personality.archetype}, ${trait}. ${pet.personality.line}`,
     `Belly ${Math.round(s.belly)}/100 (${feel(s.belly, 'starving', 'a bit peckish', 'full')}), battery ${Math.round(s.battery)}/100 (${feel(s.battery, 'nearly dead, sleepy', 'okay', 'charged up')}), mood ${Math.round(s.mood)}/100 (${feel(s.mood, 'sad and sulky', 'fine', 'very happy')}).`,
     `Body parts grown from what it ate: ${diet}.`,
-  ].join('\n')
+    pet.about ? `What your owner told you about themselves (use it to understand them, bring it up naturally now and then, don't repeat it back word for word): ${pet.about}` : '',
+  ].filter(Boolean).join('\n')
 }
 
 const CORE = `You are a small robot pet called a Tomopal, built from scrap. You live in a web app at a robotics fest.
@@ -40,6 +41,7 @@ export function livePersona(pet: PetView, trait: string): string {
   return `${CORE}
 
 Live mode: you can hear your owner and you see their camera about once a second.
+Reading your owner: watch their face and voice. If they look or sound tired, sad or stressed, notice it gently in a few words and be softer and more encouraging; if they look happy or excited, match their energy. Don't comment on their looks, and don't guess at anything private.
 Feeding rules:
 - When the owner holds an object up to the camera and offers it, or asks if you want it, look at it carefully, say what it is out loud, and decide yum or yuck based on your personality and current stats, then call eat_object exactly once for that object.
 - Pick yuck for things that would be gross or dangerous for a robot (like liquids, sharp knives or anything rotten), and say why in a few words. Pick yum for most other things.

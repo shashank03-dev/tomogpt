@@ -8,6 +8,7 @@ export interface PetRow {
   user_id: number
   name: string | null
   species: Species
+  about: string | null
   belly: number
   battery: number
   mood: number
@@ -19,7 +20,7 @@ export interface PetRow {
 
 type Tx = typeof sql | postgres.TransactionSql
 
-const PET_COLS = sql`p.id, p.user_id, p.name, p.species, p.belly, p.battery, p.mood, p.stats_at, p.hatched_at, p.created_at, u.username as owner`
+const PET_COLS = sql`p.id, p.user_id, p.name, p.species, p.about, p.belly, p.battery, p.mood, p.stats_at, p.hatched_at, p.created_at, u.username as owner`
 
 export function currentStats(p: PetRow, now = Date.now()): Stats {
   const stored = { belly: p.belly, battery: p.battery, mood: p.mood }
@@ -73,6 +74,7 @@ export async function viewOf(p: PetRow, tx: Tx = sql, now = Date.now()): Promise
     name: p.name ?? 'Unnamed egg',
     owner: p.owner,
     species: p.species,
+    about: p.about,
     stage: stageFor(!!p.hatched_at, yum, careTotal),
     stats,
     expression: expressionFor(stats),
@@ -93,6 +95,15 @@ export async function promptFacts(p: PetRow) {
 
 async function saveStats(tx: Tx, petId: number, s: Stats) {
   await tx`update pets set belly = ${s.belly}, battery = ${s.battery}, mood = ${s.mood}, stats_at = now() where id = ${petId}`
+}
+
+/** Saves what the owner told the bot about themselves. '' means they skipped it. */
+export async function setAbout(userId: number, about: string): Promise<PetView> {
+  const [p] = await sql<PetRow[]>`
+    update pets p set about = ${about} from users u
+    where p.user_id = ${userId} and u.id = p.user_id returning ${PET_COLS}`
+  if (!p) throw new PetError(404, 'No pet found')
+  return viewOf(p)
 }
 
 export class PetError extends Error {

@@ -52,5 +52,6 @@ export async function migrate() {
     create index if not exists chat_pet_idx on chat_messages(pet_id, created_at);
     alter table pets add column if not exists species text not null default 'sprocket'
       check (species in ('sprocket','puff','pip'));
+    alter table pets add column if not exists about text;
   `)
 }
