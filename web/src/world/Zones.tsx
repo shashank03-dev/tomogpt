@@ -75,11 +75,14 @@ function drawScreen(c: HTMLCanvasElement, t: number) {
   g.rotate(-0.04 + wob)
   g.font = `700 104px ${FONT}`
   g.lineJoin = 'round'
-  g.lineWidth = 14
+  // Spaced out with a thinner ink line so the narrow "I" isn't swallowed between L and V.
+  g.letterSpacing = '10px'
+  g.lineWidth = 9
   g.strokeStyle = INK
   g.strokeText('GO LIVE', 0, 0)
   g.fillStyle = '#e5533d'
   g.fillText('GO LIVE', 0, 0)
+  g.letterSpacing = '0px'
   g.restore()
   g.font = `600 22px ${FONT}`
   g.fillStyle = INK
