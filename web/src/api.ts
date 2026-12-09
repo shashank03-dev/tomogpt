@@ -62,8 +62,10 @@ export const api = {
   logout: () => request<{ ok: true }>('POST', '/api/auth/logout'),
   me: () => request<{ user: User }>('GET', '/api/me'),
   pet: () => request<{ pet: PetView }>('GET', '/api/pet', undefined, { authed: true }),
+  // One body type now (the R4X ball bot), so species is always 'sprocket'.
   hatch: (name: string) =>
-    request<{ pet: PetView; emote: 'hatch' }>('POST', '/api/pet/hatch', { name }, { authed: true }),
+    request<{ pet: PetView; emote: 'hatch' }>('POST', '/api/pet/hatch', { name, species: 'sprocket' }, { authed: true }),
+  setAbout: (about: string) => request<{ pet: PetView }>('POST', '/api/pet/about', { about }, { authed: true }),
   care: (action: CareAction) =>
     request<{ pet: PetView; emote: Emote }>('POST', '/api/pet/care', { action }, { authed: true }),
   timeskip: (hours: number) =>

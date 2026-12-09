@@ -21,7 +21,7 @@ export default function Sheet({
   title: string
   children: ReactNode
   width?: number
-  /** Desktop only. Left in play (live card and stats sit on the right), right on the landing page. */
+  /** Desktop only. Left in play (below the stats cluster; the talk dock sits bottom-right), right on the landing page. */
   side?: 'left' | 'right'
 }) {
   const desktop = useIsDesktop()
@@ -63,7 +63,7 @@ export default function Sheet({
           className={`hud-panel pointer-events-auto fixed z-30 flex flex-col outline-none ${
             desktop
               ? side === 'left'
-                ? 'top-[112px] bottom-[88px] left-6 max-h-[760px]'
+                ? 'top-[140px] bottom-[96px] left-6 max-h-[760px]'
                 : 'top-6 right-6 bottom-6'
               : 'inset-x-0 bottom-0 max-h-[82dvh] rounded-b-none'
           }`}

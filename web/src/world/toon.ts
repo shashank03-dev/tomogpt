@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
-export const INK = '#2b1d14'
+export const INK = '#2b1a3f'
 
 /** 3-step light ramp shared by every toon material. */
 let ramp: THREE.DataTexture | null = null

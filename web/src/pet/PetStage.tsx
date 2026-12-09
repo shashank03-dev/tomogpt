@@ -14,6 +14,10 @@ export interface PetStageProps {
   listening?: boolean // user's mic is open
   onPoke?: () => void // user clicked/tapped the bot
   className?: string
+  speed?: number // walk-in-place speed (world units/s) for previewing the gait; default 0
+  yaw?: number // resting facing angle in radians; default 0 (faces the viewer)
+  jump?: number // performance.now()/1000 when a jump started (see RobotInputs.jump)
+  dusk?: boolean // lab only: warm/purple dusk lights to preview the bot as it looks in the world
 }
 
 const PODIUM_TOP = 0.16
@@ -58,7 +62,8 @@ function TurnController({ inputs, drag }: { inputs: React.MutableRefObject<Robot
       d.vel *= Math.exp(-3.2 * dt)
     }
     if (since > 1400) {
-      const home = Math.round(inp.dragYaw / (Math.PI * 2)) * Math.PI * 2
+      const base = inp.homeYaw ?? 0
+      const home = base + Math.round((inp.dragYaw - base) / (Math.PI * 2)) * Math.PI * 2
       inp.dragYaw = damp(inp.dragYaw, home, 3.5, dt)
       d.vel = 0
     }
@@ -122,7 +127,7 @@ function Placeholder({ reducedMotion }: { reducedMotion: boolean }) {
   )
 }
 
-export default function PetStage({ pet, emote, levelRef, listening = false, onPoke, className }: PetStageProps) {
+export default function PetStage({ pet, emote, levelRef, listening = false, onPoke, className, speed = 0, yaw = 0, jump, dusk = false }: PetStageProps) {
   const reducedMotion = useReducedMotion()
   const wrap = useRef<HTMLDivElement>(null)
   const [hovered, setHovered] = useState(false)
@@ -131,7 +136,8 @@ export default function PetStage({ pet, emote, levelRef, listening = false, onPo
   onPokeRef.current = onPoke
 
   const inputs = useRef<RobotInputs>({
-    pet, emote, levelRef, listening, reducedMotion, hovered: false, dragYaw: 0, pokeAt: 0, pointer: { x: 0, y: 0 },
+    pet, emote, levelRef, listening, reducedMotion, hovered: false, dragYaw: yaw, pokeAt: 0, pointer: { x: 0, y: 0 },
+    species: pet?.species, speed,
   })
   // props flow into the per-frame input bag; useFrame reads it without re-rendering
   inputs.current.pet = pet
@@ -140,6 +146,10 @@ export default function PetStage({ pet, emote, levelRef, listening = false, onPo
   inputs.current.listening = listening
   inputs.current.reducedMotion = reducedMotion
   inputs.current.hovered = hovered
+  inputs.current.species = pet?.species
+  inputs.current.speed = speed
+  inputs.current.homeYaw = yaw
+  inputs.current.jump = jump
 
   const drag = useRef<DragState>({ active: false, x0: 0, y0: 0, lastX: 0, lastT: 0, yaw0: 0, vel: 0, moved: false, releasedAt: -1e9, id: -1 })
 
@@ -226,9 +236,19 @@ export default function PetStage({ pet, emote, levelRef, listening = false, onPo
         <CameraRig />
         <TurnController inputs={inputs} drag={drag} />
         {/* warm daylight storybook lighting for toon materials */}
-        <hemisphereLight args={['#fff4dc', '#c8a77a', 1.6]} />
-        <directionalLight position={[-3, 6, 5]} intensity={2.4} color="#fff0d6" />
-        <directionalLight position={[4, 2.5, 2]} intensity={0.5} color="#ffe2bf" />
+        {dusk ? (
+          <>
+            <hemisphereLight args={['#ffb88f', '#4a3570', 1.3]} />
+            <directionalLight position={[-4, 3, 4]} intensity={2.1} color="#ffa56b" />
+            <directionalLight position={[3, 3, -4]} intensity={1.4} color="#9b7cff" />
+          </>
+        ) : (
+          <>
+            <hemisphereLight args={['#fff4dc', '#c8a77a', 1.6]} />
+            <directionalLight position={[-3, 6, 5]} intensity={2.4} color="#fff0d6" />
+            <directionalLight position={[4, 2.5, 2]} intensity={0.5} color="#ffe2bf" />
+          </>
+        )}
 
         <Podium />
         <ContactShadows position={[0, PODIUM_TOP + 0.003, 0]} scale={3.2} blur={2.4} opacity={0.35} far={2.6} resolution={256} color="#5a3a22" />

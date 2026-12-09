@@ -72,7 +72,7 @@ export default function ChatPanel({
           <li
             key={m.id}
             className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-[14px] leading-snug ${
-              m.who === 'you' ? 'self-end rounded-br-md bg-ink text-cream' : 'self-start rounded-bl-md border-2 border-ink bg-white'
+              m.who === 'you' ? 'self-end rounded-br-md bg-orange font-bold text-on-accent' : 'self-start rounded-bl-md bg-panel-3 ring-1 ring-line ring-inset'
             }`}
           >
             {m.who === 'pet' && <span className="sr-only">{petName}: </span>}

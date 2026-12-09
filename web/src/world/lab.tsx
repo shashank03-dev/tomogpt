@@ -2,29 +2,40 @@
 import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Emote, LeaderboardRow, PetView } from '@shared/types'
+import Intro from '../ui/Intro'
 import World from './World'
-import type { ZoneId } from './types'
+import type { FeastEvent, ZoneId } from './types'
 
 const EMOTES: Emote[] = ['eat', 'yuck', 'dance', 'spin', 'jump', 'charge', 'play', 'hatch']
+const FEASTS: Omit<FeastEvent, 'at'>[] = [
+  { item: 'Banana bun', category: 'food', color: '#f2c230', verdict: 'yum' },
+  { item: 'Rusty bolt', category: 'metal', color: '#b8b8c8', verdict: 'yum' },
+  { item: 'Old receipt', category: 'paper', color: '#f4f1ea', verdict: 'yuck' },
+  { item: 'TV remote', category: 'electronics', color: '#3b3b4f', verdict: 'yum' },
+  { item: 'Red sock', category: 'cloth', color: '#d23b2f', verdict: 'yuck' },
+  { item: 'Soda bottle', category: 'plastic', color: '#2f9bd2', verdict: 'yum' },
+  { item: 'Jam jar', category: 'glass', color: '#8fd3c8', verdict: 'yum' },
+  { item: 'Shiny thing', category: 'other', color: 'not-a-color', verdict: 'yum' },
+]
 const ZONE_IDS: ZoneId[] = ['snack', 'charge', 'play', 'live', 'leaderboard']
 
 function pet(stage: PetView['stage']): PetView {
   return {
-    id: 1, name: 'Bolt', owner: 'lab', stage, expression: 'happy',
+    id: 1, name: 'Bolt', owner: 'lab', species: (new URLSearchParams(location.search).get('species') as PetView['species']) ?? 'sprocket', stage, expression: 'happy',
     stats: { belly: 70, battery: 70, mood: 70 },
     parts: [
       { slot: 'antenna', category: 'metal', color: '#c0c0c0', count: 2, lastItem: 'spoon' },
       { slot: 'scarf', category: 'cloth', color: '#d23b2f', count: 1, lastItem: 'sock' },
       { slot: 'eyes', category: 'electronics', color: '#3fae5a', count: 1, lastItem: 'remote' },
     ],
-    personality: { archetype: 'Tinkerer', line: 'Lab pet.' }, meals: { total: 4, recent: [] }, hatchedAt: null, ageHours: 3,
+    personality: { archetype: 'Tinkerer', line: 'Lab pet.' }, meals: { total: 4, recent: [] }, hatchedAt: null, ageHours: 3, about: null,
   }
 }
 
 const BOARD: LeaderboardRow[] = [
-  { rank: 1, name: 'Rusty', owner: 'a', stage: 'mech', mood: 98, archetype: 'Iron Gut', parts: [{ slot: 'belly', category: 'food', color: '#d23b2f', count: 3, lastItem: 'x' }, { slot: 'antenna', category: 'metal', color: '#f2c230', count: 2, lastItem: 'x' }, { slot: 'eyes', category: 'electronics', color: '#3be2ff', count: 1, lastItem: 'x' }] },
-  { rank: 2, name: 'Pixel', owner: 'b', stage: 'bot', mood: 90, archetype: 'Paper Pilot', parts: [{ slot: 'wings', category: 'paper', color: '#2f7bd2', count: 2, lastItem: 'x' }, { slot: 'scarf', category: 'cloth', color: '#f4f1ea', count: 1, lastItem: 'x' }] },
-  { rank: 3, name: 'Chotu', owner: 'c', stage: 'bitling', mood: 80, archetype: 'Snacker', parts: [{ slot: 'belly', category: 'food', color: '#3fae5a', count: 1, lastItem: 'x' }] },
+  { rank: 1, name: 'Rusty', owner: 'a', species: 'sprocket', stage: 'mech', mood: 98, archetype: 'Iron Gut', parts: [{ slot: 'belly', category: 'food', color: '#d23b2f', count: 3, lastItem: 'x' }, { slot: 'antenna', category: 'metal', color: '#f2c230', count: 2, lastItem: 'x' }, { slot: 'eyes', category: 'electronics', color: '#3be2ff', count: 1, lastItem: 'x' }] },
+  { rank: 2, name: 'Pixel', owner: 'b', species: 'puff', stage: 'bot', mood: 90, archetype: 'Paper Pilot', parts: [{ slot: 'wings', category: 'paper', color: '#2f7bd2', count: 2, lastItem: 'x' }, { slot: 'scarf', category: 'cloth', color: '#f4f1ea', count: 1, lastItem: 'x' }] },
+  { rank: 3, name: 'Chotu', owner: 'c', species: 'pip', stage: 'bitling', mood: 80, archetype: 'Snacker', parts: [{ slot: 'belly', category: 'food', color: '#3fae5a', count: 1, lastItem: 'x' }] },
 ]
 
 const btn: React.CSSProperties = { background: '#1d1b18', color: '#eee', border: '1px solid #3a3530', borderRadius: 6, padding: '4px 8px', font: '11px ui-monospace, monospace', cursor: 'pointer' }
@@ -44,6 +55,9 @@ function Lab() {
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
   const [log, setLog] = useState<string[]>([])
   const [ui, setUi] = useState(q.get('ui') !== '0')
+  const [intro, setIntro] = useState<'waiting' | 'swoop' | 'done'>(q.get('intro') === '1' ? 'waiting' : 'done')
+  const [assets, setAssets] = useState(false)
+  const [feast, setFeast] = useState<FeastEvent | null>(null)
   const add = (s: string) => {
     window.__log.push(s)
     setLog((l) => [...l.slice(-7), s])
@@ -100,8 +114,19 @@ function Lab() {
         onInteract={(z) => add(`interact:${z}`)}
         onPoke={() => add('poke')}
         onPickup={(k) => add(`pickup:${k}`)}
+        intro={intro}
+        feast={feast}
+        onIntroDone={() => {
+          add('introDone')
+          setIntro('done')
+        }}
+        onAssetsReady={() => {
+          add('assets')
+          setAssets(true)
+        }}
       />
-      {ui && (
+      {intro !== 'done' && <Intro ready={assets} onStart={() => setIntro('swoop')} />}
+      {ui && intro === 'done' && (
         <div style={{ position: 'absolute', top: 8, left: 8, right: 8, display: 'flex', flexWrap: 'wrap', gap: 4, zIndex: 50 }}>
           <button style={btn} onClick={() => setMode(mode === 'play' ? 'landing' : 'play')}>mode:{mode}</button>
           {(['null', 'egg', 'bitling', 'bot', 'mech'] as const).map((s) => (
@@ -112,6 +137,9 @@ function Lab() {
           ))}
           {EMOTES.map((k) => (
             <button key={k} data-emote={k} style={btn} onClick={() => setEmote({ kind: k, at: Date.now() })}>{k}</button>
+          ))}
+          {FEASTS.map((f) => (
+            <button key={f.category} data-feast={f.category} style={btn} onClick={() => setFeast({ ...f, at: Date.now() })}>feed:{f.category}</button>
           ))}
           <button style={btn} onClick={() => setControls(!controls)}>controls:{String(controls)}</button>
           <button style={btn} onClick={toggleVideo}>video:{video ? 'on' : 'off'}</button>

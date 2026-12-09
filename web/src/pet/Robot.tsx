@@ -1,13 +1,15 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
-import type { Emote, Expression, Part, PetView, Slot, Stage } from '@shared/types'
+import { SPECIES } from '@shared/types'
+import type { Emote, Expression, Part, PetView, Slot, Species, Stage } from '@shared/types'
 import {
   ParticlePool, Spring, clamp, damp, easeInOutCubic, easeOutCubic, glowColor, makeEggProfile, makeHeartGeometry,
   makeStarGeometry, makeStripeTexture, makeWingGeometry, safeColor, smooth, wrapPi,
 } from './kit'
 import { GRADIENT, INK, addInk, toon } from './toon'
+import R4X, { R4XFallback } from './R4X'
 
 export type EmoteInput = { kind: Emote; at: number; color?: string } | null
 type Kind = Emote | 'poke'
@@ -22,6 +24,24 @@ export interface RobotInputs {
   dragYaw: number // radians added by the user dragging
   pokeAt: number // bumps on each poke
   pointer: { x: number; y: number } // -1..1 relative to the canvas, page-wide
+  species?: Species // body type; falls back to pet.species, then 'sprocket'
+  speed?: number // ground speed in world units/s (drives the legged species' gait); 0 when standing
+  homeYaw?: number // PetStage only: the angle the turn spring settles back to
+  jump?: number // performance.now()/1000 when a jump started; a new value starts a new hop
+}
+
+export function speciesOf(inp: RobotInputs): Species {
+  const s = inp.species ?? inp.pet?.species
+  return s && (SPECIES as readonly string[]).includes(s) ? s : 'sprocket'
+}
+
+/** Every species renders as R4X for now; `species` is still accepted but no longer changes the look. */
+export default function Robot({ inputs }: { inputs: React.MutableRefObject<RobotInputs> }) {
+  return (
+    <Suspense fallback={<R4XFallback />}>
+      <R4X inputs={inputs} />
+    </Suspense>
+  )
 }
 
 const SLOTS: Slot[] = ['belly', 'antenna', 'wings', 'eyes', 'scarf', 'shield', 'visor', 'badge']
@@ -91,7 +111,7 @@ function Rivets({ points, material }: { points: number[][]; material: THREE.Mate
   return <instancedMesh ref={ref} args={[geo, material, points.length]} />
 }
 
-export default function Robot({ inputs }: { inputs: React.MutableRefObject<RobotInputs> }) {
+function Sprocket({ inputs }: { inputs: React.MutableRefObject<RobotInputs> }) {
   const { scene } = useThree()
 
   // ---------- materials (created once) ----------

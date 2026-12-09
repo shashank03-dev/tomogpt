@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { SLOT_FOR, type CareAction, type Emote, type Meal, type PetView, type PickupKind, type ZoneId } from '@shared/types'
 import World from '../world/World'
@@ -7,22 +7,28 @@ import { useLive } from '../live/useLive'
 import { useShake } from '../live/useShake'
 import { api, ApiError, type User } from '../api'
 import StatMeters from './Stats'
-import LiveCard from './LivePanel'
+import TalkDock from './LivePanel'
 import ChatPanel, { type Msg } from './ChatPanel'
 import HatchCard from './Hatch'
+import AboutForm from './About'
 import LeaderboardPanel from './Leaderboard'
 import Sheet from './Sheet'
 import { BuiltFrom, MealsLog } from './Diet'
-import { ErrorBox, SLOT_LABEL, Spinner, STAGE_LABEL, useIsDesktop } from './common'
+import { ErrorBox, SLOT_LABEL, Spinner, STAGE_LABEL } from './common'
 import { useToast } from './Toasts'
 import { useLeaderboard } from './useLeaderboard'
 import type { EmoteState } from './types'
+import { BRAND } from '../brand'
+import Intro from './Intro'
+
+// The opening plays once per page load, not again after logout/login in the same tab.
+let introPlayed = false
 
 export type PetState = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ok'; pet: PetView }
+export type Feast = { item: string; category: string; color: string; verdict: 'yum' | 'yuck'; at: number }
 
 const CARE_ZONES: readonly ZoneId[] = ['snack', 'charge', 'play']
 const isCare = (z: ZoneId | null): z is CareAction => !!z && CARE_ZONES.includes(z)
-const CARE_LABEL: Record<CareAction, string> = { snack: 'Snack', charge: 'Charge', play: 'Play' }
 const CARE_DONE: Record<CareAction, string> = {
   snack: 'The owner gave you a snack.',
   charge: 'The owner plugged you in to charge.',
@@ -63,26 +69,35 @@ export default function Home({
   onLogout: () => void
 }) {
   const toast = useToast()
-  const desktop = useIsDesktop()
   const reduce = useReducedMotion()
   const board = useLeaderboard()
   const pet = petState.kind === 'ok' ? petState.pet : null
   const petRef = useRef(pet)
   petRef.current = pet
 
-  const [zone, setZone] = useState<ZoneId | null>(null)
   const zoneRef = useRef<ZoneId | null>(null)
   const [travel, setTravel] = useState<{ zone: ZoneId; at: number } | null>(null)
   const [heading, setHeading] = useState<CareAction | null>(null)
   const headingRef = useRef<CareAction | null>(null)
   const travelTimer = useRef(0)
   const voiceZone = useRef<ZoneId | null>(null)
-  const [busy, setBusy] = useState<CareAction | null>(null)
   const busyRef = useRef(false)
   const [sheet, setSheet] = useState<'chat' | 'info' | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [intro, setIntro] = useState<'waiting' | 'swoop' | 'done'>(introPlayed ? 'done' : 'waiting')
+  const [assets, setAssets] = useState(false)
+  const finishIntro = useCallback(() => {
+    introPlayed = true
+    setIntro('done')
+  }, [])
+  // Nothing to show on the island if the pet can't load: drop the opening so the error box is visible.
+  useEffect(() => {
+    if (petState.kind === 'error' && intro === 'waiting') finishIntro()
+  }, [petState.kind, intro, finishIntro])
   const [chat, setChat] = useState<Msg[]>([])
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null)
+  // The last thing the bot ate on camera, for the world to play its eating scene.
+  const [feast, setFeast] = useState<Feast | null>(null)
 
   // ---- live session ----
   const onLivePet = useCallback(
@@ -91,6 +106,7 @@ export default function Home({
       setPet(next)
       if (kind) setEmote({ kind, at: Date.now(), color: meal?.color })
       if (meal) {
+        setFeast({ item: meal.item, category: meal.category, color: meal.color, verdict: meal.verdict, at: Date.now() })
         const slot = SLOT_FOR[meal.category]
         const before = prev?.parts.find((p) => p.slot === slot)?.count ?? 0
         const after = next.parts.find((p) => p.slot === slot)?.count ?? 0
@@ -138,7 +154,6 @@ export default function Home({
     async (action: CareAction) => {
       if (busyRef.current) return
       busyRef.current = true
-      setBusy(action)
       try {
         const res = await api.care(action)
         setPet(res.pet)
@@ -150,7 +165,6 @@ export default function Home({
         if (e.status !== 401) toast({ tone: 'error', title: `Couldn't ${action}`, detail: e.message })
       } finally {
         busyRef.current = false
-        setBusy(null)
       }
     },
     [setPet, setEmote, toast, sendEvent, board],
@@ -208,7 +222,6 @@ export default function Home({
   const onZoneChange = useCallback(
     (z: ZoneId | null) => {
       zoneRef.current = z
-      setZone(z)
       if (!z) return
       sendEvent(voiceZone.current === z ? `You drove yourself to the ${ZONE_LABEL[z]}.` : `The owner drove you to the ${ZONE_LABEL[z]}.`)
       if (voiceZone.current === z) voiceZone.current = null
@@ -263,28 +276,10 @@ export default function Home({
   const isEgg = pet?.stage === 'egg'
   const controlsEnabled = sheet !== 'chat' && !menuOpen
 
-  // ---- hint ----
-  let hint: ReactNode = null
-  if (live.status === 'connecting') hint = `Waking ${pet?.name ?? 'your bot'} up…`
-  else if (live.status === 'live')
-    hint = (
-      <>
-        Hold an object up to the camera and ask: “Want to eat this?”
-        <span className="block text-muted">Try saying: “Go charge yourself” or “Let’s go to the snack heap”</span>
-      </>
-    )
-  else if (heading) hint = `Heading to the ${ZONE_LABEL[heading]}…`
-  else if (zone) {
-    const verb = desktop ? 'press E or click' : 'tap'
-    hint = isCare(zone)
-      ? `At the ${ZONE_LABEL[zone]}: ${verb} ${CARE_LABEL[zone]}`
-      : zone === 'live'
-        ? `At the ${ZONE_LABEL[zone]}: ${verb} Go live`
-        : `At the ${ZONE_LABEL[zone]}: ${desktop ? 'press E' : 'tap the sign'} to see the top bots`
-  }
-
   const fade = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.3, ease: [0.23, 1, 0.32, 1] as const } }
   const showHud = !!pet && !isEgg
+  // Right after hatch the bot asks about its owner once (null = not asked yet).
+  const askAbout = showHud && pet.about === null
 
   return (
     <>
@@ -298,67 +293,40 @@ export default function Home({
           leaderboard={board.rows}
           videoEl={live.status === 'live' && live.cameraOn ? videoEl : null}
           travel={travel}
+          feast={feast}
           onArrive={arrivedAt}
           onZoneChange={onZoneChange}
           onInteract={onInteract}
           onPickup={(k: PickupKind) => void onPickup(k)}
           onPoke={() => setEmote({ kind: 'jump', at: Date.now() })}
           controlsEnabled={controlsEnabled}
+          intro={intro}
+          onAssetsReady={() => setAssets(true)}
+          onIntroDone={finishIntro}
           className="size-full"
         />
       </div>
+      {intro !== 'done' && <Intro ready={assets && !!pet} onStart={() => setIntro('swoop')} />}
 
-      <div className="hud pointer-events-none fixed inset-0 z-10">
-        {/* top row */}
+      <div
+        className="hud pointer-events-none fixed inset-0 z-10 transition-opacity duration-300"
+        style={intro === 'done' ? undefined : { opacity: 0, visibility: 'hidden' }}
+      >
+        {/* top-left: who + how they're doing. Top-right: the one menu. */}
         <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-3 md:p-6">
-          <div className="flex min-w-0 flex-col gap-2">
-            {showHud && pet ? (
-              <div className="flex items-stretch gap-2">
-                <PetChip pet={pet} onOpen={() => setSheet(sheet === 'info' ? null : 'info')} />
-                {desktop && (
-                  <div className="flex items-start gap-2">
-                    <PillButton label="Chat" pressed={sheet === 'chat'} onClick={() => setSheet(sheet === 'chat' ? null : 'chat')} icon={<ChatIcon />} />
-                    <PillButton label="Bot info" pressed={sheet === 'info'} onClick={() => setSheet(sheet === 'info' ? null : 'info')} icon={<InfoIcon />} />
-                  </div>
-                )}
-              </div>
-            ) : (
-              <a href="#/" className="btn btn-ghost pointer-events-auto !min-h-11 !px-4 text-[15px]">
-                <LogoMark />
-                Kabaadi Bot
-              </a>
-            )}
-          </div>
-          <div className="flex items-start gap-2">
-            {showHud && pet && desktop && (
-              <div className="hud-panel w-[380px] !rounded-[22px] px-5 py-3">
-                <StatMeters stats={pet.stats} />
-              </div>
-            )}
-            <Menu
-              open={menuOpen}
-              setOpen={setMenuOpen}
-              user={user}
-              canSkip={showHud}
-              setPet={setPet}
-              onLogout={onLogout}
-            />
-          </div>
+          {showHud && pet ? (
+            <StatsCluster pet={pet} infoOpen={sheet === 'info'} onInfo={() => setSheet(sheet === 'info' ? null : 'info')} />
+          ) : (
+            <span className="hud-panel font-display inline-flex min-h-11 items-center gap-2 !rounded-full px-4 text-[26px] leading-none">
+              <LogoMark />
+              {BRAND}
+            </span>
+          )}
+          <Menu open={menuOpen} setOpen={setMenuOpen} user={user} canSkip={showHud} setPet={setPet} onLogout={onLogout} />
         </div>
 
-        {/* phone: stats strip + live card under the top row */}
-        {!desktop && showHud && pet && (
-          <div className="absolute inset-x-3 top-[104px] flex flex-col gap-2">
-            <div className="hud-panel px-3.5 py-2.5">
-              <StatMeters stats={pet.stats} />
-            </div>
-            {liveActive && <LiveCard live={live} petName={pet.name} videoRef={videoRefCb} onGoLive={goLive} compact />}
-            {liveActive && <Transcript lines={live.transcript} petName={pet.name} />}
-          </div>
-        )}
-
-        {desktop && showHud && pet && liveActive && (
-          <div className="absolute top-[17%] left-1/2 w-[460px] -translate-x-1/2">
+        {showHud && pet && liveActive && (
+          <div className="absolute top-[max(17%,150px)] left-1/2 w-[min(460px,calc(100vw-24px))] -translate-x-1/2">
             <Transcript lines={live.transcript} petName={pet.name} />
           </div>
         )}
@@ -396,57 +364,47 @@ export default function Home({
             </motion.div>
           )}
         </AnimatePresence>
+        <AnimatePresence>
+          {askAbout && intro === 'done' && (
+            <motion.div
+              key="about"
+              {...fade}
+              initial={reduce ? { opacity: 0 } : { opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduce ? { opacity: 0 } : { opacity: 0, y: 16 }}
+              transition={{ ...fade.transition, delay: 0.6 }}
+              className="absolute inset-x-4 bottom-6 flex justify-center md:right-6 md:bottom-6 md:left-auto md:w-[480px]"
+              style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+            >
+              <AboutForm pet={pet} mode="onboard" onSaved={setPet} />
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        {/* bottom: hint + actions + live */}
-        {showHud && pet && (
+        {/* bottom: a status chip while the bot drives itself, and the one action dock */}
+        {showHud && pet && !askAbout && (
           <motion.div key="hud-bottom" {...fade} transition={{ ...fade.transition, delay: 0.25 }}>
-            {desktop ? (
-              <>
-                {/* Centered; the world draws its key legend bottom-left (up to ~470px), so keep this bar narrow. */}
-                <div className="absolute inset-x-0 bottom-6 flex flex-col items-center gap-3">
-                  {hint && <HintPill>{hint}</HintPill>}
-                  <div className="hud-panel pointer-events-auto flex items-stretch gap-2 p-2">
-                    {CARE_ZONES.map((z) => (
-                      <CareButton key={z} action={z as CareAction} busy={busy} heading={heading} here={zone === z} onPress={requestCare} />
-                    ))}
-                  </div>
-                </div>
-                <div className="absolute right-6 bottom-6 w-[320px]">
-                  <LiveCard live={live} petName={pet.name} videoRef={videoRefCb} onGoLive={goLive} compact={false} />
-                </div>
-              </>
-            ) : (
-              <>
-                {hint && (
-                  <div className="absolute inset-x-3 bottom-[156px] flex justify-center" style={{ marginBottom: 'env(safe-area-inset-bottom)' }}>
-                    <HintPill>{hint}</HintPill>
-                  </div>
-                )}
-                {/* Right-aligned so the world's joystick (bottom-left) stays clear. */}
-                <div className="absolute right-3 bottom-3 flex w-[232px] flex-col gap-2" style={{ marginBottom: 'env(safe-area-inset-bottom)' }}>
-                  <div className="flex gap-2">
-                    {!liveActive && (
-                      <button type="button" className="btn btn-primary pointer-events-auto flex-1 !px-3" onClick={goLive}>
-                        Go live
-                      </button>
-                    )}
-                    <IconButton label="Chat" pressed={sheet === 'chat'} onClick={() => setSheet(sheet === 'chat' ? null : 'chat')} icon={<ChatIcon />} square />
-                    <IconButton label="Bot info" pressed={sheet === 'info'} onClick={() => setSheet(sheet === 'info' ? null : 'info')} icon={<InfoIcon />} square />
-                  </div>
-                  <div className="hud-panel pointer-events-auto grid grid-cols-3 gap-1.5 p-1.5">
-                    {CARE_ZONES.map((z) => (
-                      <CareButton key={z} action={z as CareAction} busy={busy} heading={heading} here={zone === z} onPress={requestCare} small />
-                    ))}
-                  </div>
-                </div>
-              </>
+            {heading && (
+              <div className="absolute inset-x-0 bottom-6 flex justify-center px-3">
+                <HintPill>Heading to the {ZONE_LABEL[heading]}…</HintPill>
+              </div>
             )}
+            <div className="absolute right-3 bottom-3 md:right-6 md:bottom-6" style={{ marginBottom: 'env(safe-area-inset-bottom)' }}>
+              <TalkDock
+                live={live}
+                petName={pet.name}
+                videoRef={videoRefCb}
+                onGoLive={goLive}
+                chatOpen={sheet === 'chat'}
+                onChat={() => setSheet(sheet === 'chat' ? null : 'chat')}
+              />
+            </div>
           </motion.div>
         )}
         {showHud && shake.supported && shake.needsPermission && (
           <button
             type="button"
-            className="btn btn-ghost pointer-events-auto absolute right-3 bottom-[204px] !min-h-10 text-[13px] md:hidden"
+            className="btn btn-ghost pointer-events-auto absolute right-3 bottom-[88px] !min-h-10 text-[13px] md:hidden"
             onClick={() => void shake.requestPermission()}
           >
             Enable shake to play
@@ -460,7 +418,7 @@ export default function Home({
             <ChatPanel petName={pet.name} onPet={setPet} msgs={chat} setMsgs={setChat} />
           </Sheet>
           <Sheet open={sheet === 'info' && showHud} onClose={closeSheet} title="Bot info">
-            <InfoBody pet={pet} />
+            <InfoBody pet={pet} onPet={setPet} />
           </Sheet>
         </>
       )}
@@ -476,35 +434,38 @@ export default function Home({
 function LogoMark() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" className="block">
-      <rect x="3" y="6" width="18" height="14" rx="4" fill="#2b211b" />
-      <rect x="11" y="1.5" width="2" height="5" rx="1" fill="#2b211b" />
-      <circle cx="12" cy="2" r="1.6" fill="#f2a93b" />
-      <circle cx="8.5" cy="12.5" r="2" fill="#fffaf0" />
-      <circle cx="15.5" cy="12.5" r="2" fill="#fffaf0" />
+      <rect x="3" y="6" width="18" height="14" rx="4" fill="#fdf6ef" />
+      <rect x="11" y="1.5" width="2" height="5" rx="1" fill="#fdf6ef" />
+      <circle cx="12" cy="2" r="1.6" fill="#ff9b5c" />
+      <circle cx="8.5" cy="12.5" r="2" fill="#1c1328" />
+      <circle cx="15.5" cy="12.5" r="2" fill="#1c1328" />
     </svg>
   )
 }
 
-function PetChip({ pet, onOpen }: { pet: PetView; onOpen: () => void }) {
+function StatsCluster({ pet, infoOpen, onInfo }: { pet: PetView; infoOpen: boolean; onInfo: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      title={pet.personality.line}
-      className="hud-panel group pointer-events-auto flex max-w-[min(360px,calc(100vw-90px))] items-center gap-3 py-2.5 pr-3 pl-3.5 text-left transition-transform duration-150 active:scale-[0.98]"
-    >
-      <span className="min-w-0">
-        <span className="eyebrow block">
-          {STAGE_LABEL[pet.stage]} · age <span className="tnum">{age(pet.ageHours)}</span>
+    <section aria-label={`${pet.name}'s stats`} className="hud-panel pointer-events-auto w-[340px] max-w-[calc(100vw-80px)] px-3 pt-2 pb-3.5">
+      <button
+        type="button"
+        onClick={onInfo}
+        aria-expanded={infoOpen}
+        title={pet.personality.line}
+        className="flex w-full items-center gap-2 rounded-[12px] px-2 py-1.5 text-left transition-[transform,background-color] duration-150 hover:bg-panel-3 active:scale-[0.98]"
+      >
+        <span className="font-display min-w-0 flex-1 truncate text-[34px] leading-none">{pet.name}</span>
+        <span className="eyebrow shrink-0">
+          {STAGE_LABEL[pet.stage]} · <span className="tnum">{age(pet.ageHours)}</span>
         </span>
-        <span className="font-display block truncate text-[22px] leading-tight font-extrabold">{pet.name}</span>
-        <span className="block truncate text-[13px] font-semibold text-orange">{pet.personality.archetype}</span>
-      </span>
-      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" className="ml-1 shrink-0 text-muted">
-        <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-      <span className="sr-only">Open bot info</span>
-    </button>
+        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" className={`shrink-0 text-muted transition-transform duration-150 ${infoOpen ? 'rotate-180' : ''}`}>
+          <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <span className="sr-only">, bot info and diet</span>
+      </button>
+      <div className="mt-1 px-2">
+        <StatMeters stats={pet.stats} />
+      </div>
+    </section>
   )
 }
 
@@ -526,7 +487,7 @@ function Transcript({ lines, petName }: { lines: { id: number; who: 'user' | 'pe
                 <button
                   type="button"
                   onClick={() => setHiddenUpTo(lines[lines.length - 1]?.id ?? -1)}
-                  className="absolute -top-2.5 -right-2.5 grid size-7 place-items-center rounded-full bg-ink text-cream shadow-md"
+                  className="absolute -top-2.5 -right-2.5 grid size-7 place-items-center rounded-full bg-[#2a1a33] text-[#fff8f0] shadow-md"
                   aria-label="Hide transcript"
                 >
                   <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
@@ -555,116 +516,16 @@ function HintPill({ children }: { children: ReactNode }) {
   )
 }
 
-const CARE_ICON: Record<CareAction, ReactNode> = {
-  snack: (
-    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="4" y="6" width="16" height="12" rx="3" fill="none" stroke="currentColor" strokeWidth="1.8" />
-      <circle cx="9" cy="11" r="1.2" fill="currentColor" />
-      <circle cx="15" cy="10" r="1.2" fill="currentColor" />
-      <circle cx="12" cy="14" r="1.2" fill="currentColor" />
-    </svg>
-  ),
-  charge: (
-    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M13 2L5 13h6l-1 9 8-11h-6z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-    </svg>
-  ),
-  play: (
-    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.8" />
-      <path d="M4.5 9.5c5 1.5 10 1.5 15 0M4.5 14.5c5-1.5 10-1.5 15 0" fill="none" stroke="currentColor" strokeWidth="1.5" />
-    </svg>
-  ),
-}
-const CARE_COLOR: Record<CareAction, string> = { snack: '#f2a93b', charge: '#3aa7d9', play: '#e8608f' }
-const CARE_GAIN: Record<CareAction, string> = { snack: '+ Belly', charge: '+ Battery', play: '+ Mood' }
-
-function CareButton({
-  action,
-  busy,
-  heading,
-  here,
-  onPress,
-  small,
-}: {
-  action: CareAction
-  busy: CareAction | null
-  heading: CareAction | null
-  here: boolean
-  onPress: (a: CareAction) => void
-  small?: boolean
-}) {
-  const working = busy === action
-  const going = heading === action
-  return (
-    <button
-      type="button"
-      className={`care !gap-1 ${small ? '!min-h-[60px] !px-2.5 !py-2' : '!min-h-[68px] w-[100px] !px-3.5 !py-2.5'} ${here ? '!border-[var(--care-color)]' : ''}`}
-      style={{ '--care-color': CARE_COLOR[action] } as CSSProperties}
-      onClick={() => onPress(action)}
-      disabled={busy !== null && !working}
-      aria-busy={working || going}
-    >
-      <span style={{ color: CARE_COLOR[action] }} className="grid h-6 place-items-center">
-        {working || going ? <span className="spinner" aria-hidden="true" /> : CARE_ICON[action]}
-      </span>
-      <span>
-        <span className="block text-[15px] leading-tight font-semibold">{CARE_LABEL[action]}</span>
-        {!small && <span className="block font-mono text-[11px] whitespace-nowrap text-muted">{going ? 'on the way' : CARE_GAIN[action]}</span>}
-      </span>
-    </button>
-  )
-}
-
-function IconButton({ label, icon, onClick, pressed, square }: { label: string; icon: ReactNode; onClick: () => void; pressed: boolean; square?: boolean }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={pressed}
-      aria-label={square ? label : undefined}
-      className={`pointer-events-auto flex flex-col items-center justify-center gap-1 rounded-[12px] border text-[12px] font-medium transition-[transform,background-color,border-color] duration-150 active:scale-[0.96] ${
-        square ? 'hud-panel size-11 !rounded-[12px]' : 'min-h-[60px] w-[68px]'
-      } ${pressed ? 'bg-ink !text-cream' : 'text-ink'}`}
-    >
-      {icon}
-      {!square && label}
-    </button>
-  )
-}
-
-function PillButton({ label, icon, onClick, pressed }: { label: string; icon: ReactNode; onClick: () => void; pressed: boolean }) {
-  return (
-    <button type="button" onClick={onClick} aria-pressed={pressed} className={`btn pointer-events-auto !min-h-11 !px-4 text-[14px] ${pressed ? 'btn-primary' : 'btn-ghost'}`}>
-      {icon}
-      {label}
-    </button>
-  )
-}
-
-function ChatIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-    </svg>
-  )
-}
-function InfoIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" strokeWidth="1.8" />
-      <path d="M8 9h8M8 12.5h8M8 16h5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-function InfoBody({ pet }: { pet: PetView }) {
+function InfoBody({ pet, onPet }: { pet: PetView; onPet: (p: PetView) => void }) {
   return (
     <div className="flex flex-col gap-7">
       <section>
         <p className="eyebrow">Personality</p>
-        <p className="font-display mt-1 text-[22px] leading-tight font-bold text-orange">{pet.personality.archetype}</p>
-        <p className="mt-1 text-[15px] text-muted">{pet.personality.line}</p>
+        <p className="font-display mt-1 text-[32px] leading-none text-orange">{pet.personality.archetype}</p>
+        <p className="mt-1.5 text-[15px] text-muted">{pet.personality.line}</p>
+      </section>
+      <section>
+        <AboutForm pet={pet} mode="edit" onSaved={onPet} />
       </section>
       <BuiltFrom parts={pet.parts} />
       <MealsLog meals={pet.meals.recent} total={pet.meals.total} />

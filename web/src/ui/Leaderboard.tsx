@@ -13,7 +13,7 @@ export default function LeaderboardPanel({
 }) {
   return (
     <div>
-      <h3 className="font-display text-[26px] leading-tight font-extrabold text-balance">Happiest bots in the yard</h3>
+      <h3 className="font-display text-[36px] leading-none text-balance">Happiest bots in the yard</h3>
       <p className="mt-1 text-[14px] text-muted">Ranked by mood. Feed them well, play with them, keep them charged.</p>
       <div className="mt-5">
         {state.kind === 'loading' && (
@@ -46,7 +46,7 @@ function Row({ row, mine }: { row: LeaderboardRow; mine: boolean }) {
   const top = row.rank <= 3
   return (
     <li className={`grid grid-cols-[32px_minmax(0,1fr)_72px] items-center gap-x-3 gap-y-1 px-5 py-3 ${mine ? 'bg-amber/15' : ''}`}>
-      <span className={`row-span-2 font-display text-[17px] font-bold tnum ${top ? 'text-ink' : 'text-dim'}`}>
+      <span className={`row-span-2 font-display text-[26px] leading-none tnum ${top ? 'text-ink' : 'text-dim'}`}>
         {String(row.rank).padStart(2, '0')}
       </span>
       <p className="truncate font-semibold">

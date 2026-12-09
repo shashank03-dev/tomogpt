@@ -14,7 +14,7 @@ const randColor = () => PALETTE[Math.floor(Math.random() * PALETTE.length)]
 
 function basePet(): PetView {
   return {
-    id: 1, name: 'Bolt', owner: 'lab', stage: 'bot', expression: 'neutral',
+    id: 1, name: 'Bolt', owner: 'lab', species: 'sprocket', about: null, stage: 'bot', expression: 'neutral',
     stats: { belly: 70, battery: 70, mood: 70 },
     parts: [], personality: { archetype: 'Tinkerer', line: 'Lab pet.' },
     meals: { total: 0, recent: [] }, hatchedAt: null, ageHours: 1,
@@ -32,6 +32,10 @@ function Lab() {
   const [listening, setListening] = useState(false)
   const [talking, setTalking] = useState(false)
   const [pokes, setPokes] = useState(0)
+  const [dusk, setDusk] = useState(false)
+  const [jump, setJump] = useState<number | undefined>(undefined)
+  const [speed, setSpeed] = useState(0)
+  const [yaw, setYaw] = useState(0)
   const levelRef = useRef(0)
 
   useEffect(() => {
@@ -70,6 +74,10 @@ function Lab() {
       all: () => upd((p) => ({ ...p, parts: CATEGORIES.map((c, i) => ({ slot: SLOT_FOR[c], category: c, color: PALETTE[(i + 1) % PALETTE.length], count: 3, lastItem: 'x' })) })),
       listen: setListening,
       talk: setTalking,
+      dusk: setDusk,
+      jump: () => setJump(performance.now() / 1000),
+      walk: setSpeed,
+      yaw: setYaw,
     }
   })
 
@@ -104,12 +112,20 @@ function Lab() {
           <button style={talking ? on : btn} onClick={() => setTalking((v) => !v)}>talking</button>
           <span>pokes: {pokes}</span>
         </Row>
-        <div id="small" style={{ width: 420, height: 520, border: '1px solid #2a2622', borderRadius: 12 }}>
-          <PetStage pet={pet} emote={emote} levelRef={levelRef} listening={listening} onPoke={() => setPokes((n) => n + 1)} />
-        </div>
+        <Row label="world">
+          <button style={btn} onClick={() => setJump(performance.now() / 1000)}>jump (space)</button>
+          <button style={dusk ? on : btn} onClick={() => setDusk((v) => !v)}>dusk light</button>
+        </Row>
+        <Row label="move">
+          {[0, 1.2, 3].map((v) => <button key={v} style={speed === v ? on : btn} onClick={() => setSpeed(v)}>{v === 0 ? 'stand' : v < 2 ? 'walk' : 'run'}</button>)}
+          {[['front', 0], ['3/4', 0.7], ['side', 1.57], ['back', 3.14]].map(([n, v]) => <button key={n} style={yaw === v ? on : btn} onClick={() => setYaw(v as number)}>{n}</button>)}
+        </Row>
       </div>
-      <div id="big" style={{ flex: '1 1 600px', minWidth: 300, height: 'min(80vh, 760px)', border: '1px solid #2a2622', borderRadius: 12 }}>
-        <PetStage pet={pet} emote={emote} levelRef={levelRef} listening={listening} onPoke={() => setPokes((n) => n + 1)} />
+      <div id="stages" style={{ flex: '1 1 600px', minWidth: 300, display: 'flex', gap: 8 }}>
+        <div data-species="r4x" style={{ flex: 1, minWidth: 0, height: 'min(80vh, 640px)', border: '1px solid #2a2622', borderRadius: 12, position: 'relative', background: dusk ? 'linear-gradient(#3b2a5c, #c9776a)' : undefined }}>
+          <span style={{ position: 'absolute', top: 8, left: 10, font: '11px ui-monospace, monospace', textTransform: 'uppercase', letterSpacing: '0.06em', zIndex: 1 }}>R4X</span>
+          <PetStage pet={pet} emote={emote} levelRef={levelRef} listening={listening} speed={speed} yaw={yaw} jump={jump} dusk={dusk} onPoke={() => setPokes((n) => n + 1)} />
+        </div>
       </div>
     </div>
   )

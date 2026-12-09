@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Category, Slot, Stage } from '@shared/types'
+import { BRAND } from '../brand'
 
 export function Logo({ size = 'md' }: { size?: 'md' | 'lg' }) {
   return (
@@ -19,9 +20,9 @@ export function Logo({ size = 'md' }: { size?: 'md' | 'lg' }) {
         <rect x="8" y="16.2" width="8" height="1.6" rx="0.8" fill="#0f0e0c" />
       </svg>
       <span
-        className={`font-display font-extrabold leading-none whitespace-nowrap ${size === 'lg' ? 'text-[22px]' : 'text-[17px]'}`}
+        className={`font-display leading-none whitespace-nowrap ${size === 'lg' ? 'text-[32px]' : 'text-[26px]'}`}
       >
-        Kabaadi Bot
+        {BRAND}
       </span>
     </span>
   )

@@ -3,13 +3,18 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import * as THREE from 'three'
 import type { PetView } from '@shared/types'
+import { BRAND } from '../brand'
 import Robot, { type RobotInputs } from '../pet/Robot'
 import { ParticlePool, clamp, damp, wrapPi } from '../pet/kit'
 import { makeBlobTexture, makeGlowTexture, rng } from './art'
 import {
-  BOT_R, FACE, NEST_R, OBSTACLES, PALETTE, STANDS, YARD_R, ZONES, ZONE_ENTER, ZONE_EXIT, isFreeSpot,
+  BOT_R, BRIDGE, FACE, NEST_R, OBSTACLES, PALETTE, STANDS, YARD_R, ZONES, clampWalkable, ZONE_ENTER, ZONE_EXIT, isFreeSpot,
 } from './layout'
+import { Diorama, NIGHT, Reveal, SWOOP_S, type IntroPhase } from './Diorama'
 import Models from './Models'
+import Playground from './Playground'
+import Trail from './Trail'
+import Feast, { FEAST, type FeastRun } from './Feast'
 import { HOLE, INK, toonMesh } from './toon'
 import type { PickupKind, WorldProps, ZoneId } from './types'
 import { ZONE_LABEL } from './types'
@@ -22,10 +27,15 @@ const BOOST_V = 8.6
 const REV_V = 2.6
 const TURN = 2.7
 const TAP = 6 // px a click may move and still count as a click
+const JUMP_V = 7.6
+const GRAVITY = 22
+/** While this high in a jump, the bot clears obstacles at most this wide (bushes, signpost, junk). */
+const HOP_H = 0.7
+const HOP_R = 1.2
 
 const GENERIC: PetView = {
-  id: 0, name: 'Kabaadi', owner: '', stage: 'bot', expression: 'happy', stats: { belly: 80, battery: 80, mood: 80 }, parts: [],
-  personality: { archetype: '', line: '' }, meals: { total: 0, recent: [] }, hatchedAt: null, ageHours: 0,
+  id: 0, name: BRAND, owner: '', species: 'sprocket', stage: 'bot', expression: 'happy', stats: { belly: 80, battery: 80, mood: 80 }, parts: [],
+  personality: { archetype: '', line: '' }, meals: { total: 0, recent: [] }, hatchedAt: null, ageHours: 0, about: null,
 }
 
 interface Target { x: number; z: number; zone: ZoneId | null; travel: boolean; interact: boolean }
@@ -53,6 +63,14 @@ interface Sim {
   marker: { x: number; z: number; at: number } | null
   everMoved: boolean
   idle: number
+  /** performance.now()/1000 when the intro swoop started (-1 = not started). */
+  swoopAt: number
+  /** Jump: height above the ground and vertical speed. */
+  air: number
+  vy: number
+  wantJump: boolean
+  /** Feeding cut-scene in progress. */
+  feast: FeastRun | null
 }
 
 function useMedia(q: string) {
@@ -111,7 +129,9 @@ function steerDir(s: Sim, tx: number, tz: number) {
 
 function collide(s: Sim) {
   let hit = false
+  const high = (s.air ?? 0) > HOP_H
   for (const o of OBSTACLES) {
+    if (high && o.r <= HOP_R) continue
     const dx = s.x - o.x
     const dz = s.z - o.z
     const d = Math.hypot(dx, dz)
@@ -123,12 +143,7 @@ function collide(s: Sim) {
       hit = true
     }
   }
-  const r = Math.hypot(s.x, s.z)
-  if (r > YARD_R) {
-    s.x *= YARD_R / r
-    s.z *= YARD_R / r
-    hit = true
-  }
+  if (clampWalkable(s)) hit = true
   return hit
 }
 
@@ -145,15 +160,35 @@ interface Cbs {
   onInteract?: (z: ZoneId) => void
   onPoke?: () => void
   onPickup?: (k: PickupKind) => void
+  onIntroDone?: () => void
 }
 
 interface Shared {
   sim: Sim
   inputs: React.MutableRefObject<RobotInputs>
   cbs: React.MutableRefObject<Cbs>
-  state: React.MutableRefObject<{ mode: 'landing' | 'play'; hatched: boolean; controls: boolean; rm: boolean; egg: boolean }>
+  state: React.MutableRefObject<{ mode: 'landing' | 'play'; hatched: boolean; controls: boolean; rm: boolean; egg: boolean; intro: IntroPhase }>
   setZone: (z: ZoneId | null) => void
   fx: ParticlePool
+  /** Emote fired by the feast cut-scene; wins over the `emote` prop until that prop changes. */
+  feastEmote: React.MutableRefObject<RobotInputs['emote']>
+}
+
+/** Fire the feast's eat/yuck emote once and/or end the cut-scene. */
+function feastStep(sh: Shared, end: boolean) {
+  const f = sh.sim.feast
+  if (!f) return
+  if (!f.ate) {
+    f.ate = true
+    const e = { kind: f.ev.verdict === 'yum' ? ('eat' as const) : ('yuck' as const), at: Date.now(), color: f.ev.color }
+    sh.feastEmote.current = e
+    sh.inputs.current.emote = e
+  }
+  if (end) {
+    f.done = true
+    sh.sim.feast = null
+    if (sh.sim.target && !sh.sim.target.zone) sh.sim.target = null
+  }
 }
 
 // ---------- the driving bot ----------
@@ -161,6 +196,7 @@ function Bot({ sh }: { sh: Shared }) {
   const root = useRef<THREE.Group>(null!)
   const lean = useRef<THREE.Group>(null!)
   const blob = useMemo(makeBlobTexture, [])
+  const shadow = useRef<THREE.Mesh>(null!)
   const dustT = useRef(0)
   const prevSpeed = useRef(0)
 
@@ -170,7 +206,12 @@ function Bot({ sh }: { sh: Shared }) {
     const st = sh.state.current
     const cb = sh.cbs.current
     const drive = st.mode === 'play' && st.hatched
-    const ok = drive && st.controls
+    const ok = drive && st.controls && !s.feast
+    if (s.feast) {
+      const ft = performance.now() / 1000 - s.feast.t0
+      if (ft >= FEAST.end) feastStep(sh, true)
+      else if (ft >= FEAST.eat) feastStep(sh, false)
+    }
     const maxV = s.boost ? BOOST_V : MAX_V
     let want = 0
 
@@ -279,6 +320,7 @@ function Bot({ sh }: { sh: Shared }) {
     const resting = drive && !s.target && !s.settle && Math.abs(s.speed) < 0.05 && Math.abs(s.turnVel) < 0.05
     s.idle = resting ? s.idle + dt : 0
     const inp = sh.inputs.current
+    inp.speed = s.speed
     let faceYaw = 0
     if (resting && s.idle > 1.5) {
       const cam = state.camera.position
@@ -292,12 +334,37 @@ function Bot({ sh }: { sh: Shared }) {
     s.accel = damp(s.accel, clamp(acc, -20, 20), 6, dt)
     s.nod = damp(s.nod, 0, 3.2, dt)
     const onNest = Math.hypot(s.x, s.z) < NEST_R + 0.1 ? 0.06 : 0
-    s.y = damp(s.y, onNest, 10, dt)
+    const onBridge = Math.abs(s.z - BRIDGE.z) < 3.3 && Math.abs(s.x - BRIDGE.x) < 4 ? 0.23 : 0
+    s.y = damp(s.y, onNest || onBridge, 10, dt)
+    // jump: one hop at a time, no double jump
+    if (s.wantJump) {
+      s.wantJump = false
+      if (ok && s.air === 0) {
+        s.vy = st.rm ? JUMP_V * 0.8 : JUMP_V
+        s.air = 1e-4
+        sh.inputs.current.jump = performance.now() / 1000
+      }
+    }
+    if (s.air > 0) {
+      s.vy -= GRAVITY * dt
+      s.air += s.vy * dt
+      if (s.air <= 0) {
+        s.air = 0
+        s.vy = 0
+        if (!st.rm) for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2
+          sh.fx.spawn({ at: new THREE.Vector3(s.x + Math.sin(a) * 0.5, 0.08, s.z + Math.cos(a) * 0.5), spread: 0.1, vel: new THREE.Vector3(Math.sin(a) * 1.4, 0.6, Math.cos(a) * 1.4), color: '#f6b07a', life: 0.5, size: 0.08 })
+        }
+      }
+    }
     const t = state.clock.elapsedTime
     const sp = Math.abs(s.speed)
     const bob = sp > 0.3 && !st.rm ? Math.abs(Math.sin(t * (8 + sp * 1.5))) * 0.025 * Math.min(sp / 3, 1) : 0
-    root.current.position.set(s.x, s.y + bob, s.z)
+    root.current.position.set(s.x, s.y + s.air + (s.air > 0 ? 0 : bob), s.z)
     root.current.rotation.y = s.heading
+    // the contact shadow stays on the ground and shrinks while the bot is in the air
+    shadow.current.position.y = 0.02 - s.air
+    shadow.current.scale.setScalar(1 / (1 + s.air * 0.5))
     const nod = Math.sin(s.nod * Math.PI * 2) * s.nod * 0.12
     lean.current.rotation.x = clamp(s.speed * 0.018 + s.accel * 0.012, -0.16, 0.2) + nod
     lean.current.rotation.z = clamp(-s.turnVel * s.speed * 0.025, -0.14, 0.14)
@@ -310,7 +377,7 @@ function Bot({ sh }: { sh: Shared }) {
         for (const side of [-1, 1]) {
           const bx = s.x - Math.sin(s.heading) * 0.5 + Math.cos(s.heading) * 0.4 * side
           const bz = s.z - Math.cos(s.heading) * 0.5 - Math.sin(s.heading) * 0.4 * side
-          sh.fx.spawn({ at: new THREE.Vector3(bx, 0.1, bz), spread: 0.15, vel: new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.5 + Math.random() * 0.4, (Math.random() - 0.5) * 0.4), color: '#d9bc8a', life: 0.7, size: 0.07 + Math.random() * 0.05 })
+          sh.fx.spawn({ at: new THREE.Vector3(bx, 0.1, bz), spread: 0.15, vel: new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.5 + Math.random() * 0.4, (Math.random() - 0.5) * 0.4), color: '#f6b07a', life: 0.7, size: 0.07 + Math.random() * 0.05 })
         }
       }
     }
@@ -323,7 +390,7 @@ function Bot({ sh }: { sh: Shared }) {
         <group ref={lean}>
           <Robot inputs={sh.inputs} />
         </group>
-        <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+        <mesh ref={shadow} position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
           <planeGeometry args={[2.1, 2.1]} />
           <meshBasicMaterial map={blob} transparent depthWrite={false} color={INK} opacity={0.5} />
         </mesh>
@@ -366,6 +433,12 @@ function CameraRig({ sh }: { sh: Shared }) {
   const wantLook = useMemo(() => new THREE.Vector3(), [])
   const first = useRef(true)
   const ang = useRef(0.6)
+  const dio = useMemo(() => new THREE.Vector3(), [])
+  const dioLook = useMemo(() => new THREE.Vector3(), [])
+  const closePos = useMemo(() => new THREE.Vector3(), [])
+  const closeLook = useMemo(() => new THREE.Vector3(), [])
+  const dioA = useRef(0)
+  const doneSent = useRef(false)
   useFrame((state, delta) => {
     const dt = Math.min(delta, 1 / 20)
     const s = sh.sim
@@ -413,15 +486,60 @@ function CameraRig({ sh }: { sh: Shared }) {
       const h = (3.3 + 2.4 * s.zoom + s.userPitch * 5) * (fit > 1 ? 1.1 : 1)
       want.set(s.x - fx * d, Math.max(h, 1.2), s.z - fz * d)
       wantLook.set(s.x + fx * 1.8, 1.35, s.z + fz * 1.8)
+      const f = s.feast
+      if (f && !st.rm) {
+        // close 3/4 shot from the side of the bot and the item, eased in and back out
+        const ft = now - f.t0
+        const w = THREE.MathUtils.smoothstep(ft, 0, 0.6) * (1 - THREE.MathUtils.smoothstep(ft, FEAST.gone, FEAST.end))
+        const mx = (s.x + f.x) / 2
+        const mz = (s.z + f.z) / 2
+        let ax = f.x - s.x
+        let az = f.z - s.z
+        const al = Math.hypot(ax, az) || 1
+        ax /= al
+        az /= al
+        closePos.set(mx + az * 6.2 - ax * 2.4, 3.1, mz - ax * 6.2 - az * 2.4)
+        closeLook.set(mx, 0.85, mz)
+        want.lerp(closePos, w)
+        wantLook.lerp(closeLook, w)
+        rate = 3.2
+      }
     }
-    if (first.current) {
-      camera.position.copy(want)
-      look.current.copy(wantLook)
+    if (st.intro !== 'done') {
+      // close 3/4 diorama view on the bot's island, drifting slowly while it waits
+      dioA.current += st.intro === 'waiting' && !st.rm ? dt * 0.06 : 0
+      const a = 0.62 + Math.sin(dioA.current) * 0.18
+      const dd = 12.5 * Math.min(fit, 1.5)
+      dio.set(s.x + Math.sin(a) * dd, 9.2 * Math.min(fit, 1.3), s.z + Math.cos(a) * dd)
+      dioLook.set(s.x, 0.9, s.z)
+      if (st.intro === 'waiting' || s.swoopAt < 0) {
+        camera.position.copy(dio)
+        look.current.copy(dioLook)
+      } else {
+        // reduced motion: cut straight to the follow view (the Intro covers the cut with a fading veil,
+        // so report done only once that veil has faded)
+        const k = st.rm ? 1 : clamp((now - s.swoopAt) / SWOOP_S, 0, 1)
+        const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2
+        camera.position.lerpVectors(dio, want, e)
+        camera.position.y += Math.sin(Math.PI * e) * 3.2 // swing up and over
+        look.current.lerpVectors(dioLook, wantLook, e)
+        if ((st.rm ? now - s.swoopAt >= 0.45 : k >= 1) && !doneSent.current) {
+          doneSent.current = true
+          sh.cbs.current.onIntroDone?.()
+        }
+      }
       first.current = false
+    } else {
+      doneSent.current = false
+      if (first.current) {
+        camera.position.copy(want)
+        look.current.copy(wantLook)
+        first.current = false
+      }
+      const k = 1 - Math.exp(-rate * dt)
+      camera.position.lerp(want, k)
+      look.current.lerp(wantLook, 1 - Math.exp(-(rate + 2) * dt))
     }
-    const k = 1 - Math.exp(-rate * dt)
-    camera.position.lerp(want, k)
-    look.current.lerp(wantLook, 1 - Math.exp(-(rate + 2) * dt))
     camera.lookAt(look.current)
 
     // see-through hole: anything between the camera and the bot dithers away around it (see toon.ts)
@@ -547,7 +665,7 @@ function Pickups({ sh }: { sh: Shared }) {
     picks.forEach((p, i) => {
       const g = groups.current[i]
       if (!g) return
-      if (!st.hatched) {
+      if (!st.hatched || st.intro !== 'done') {
         g.visible = false
         return
       }
@@ -651,22 +769,41 @@ function Fx({ sh }: { sh: Shared }) {
   )
 }
 
-function Lights() {
+// dusk: warm peach key light, purple fill from below so shade reads purple. night: the opening island.
+const DUSK = { sky: new THREE.Color('#ffc9a8'), ground: new THREE.Color('#6a3f9e'), hemi: 1.45, sun: new THREE.Color('#ffc58a'), key: 2.5 }
+const NIGHT_L = { sky: new THREE.Color('#9a7ae0'), ground: new THREE.Color('#2a1640'), hemi: 0.9, sun: new THREE.Color('#ffb48a'), key: 1.4 }
+
+function Lights({ sh }: { sh: Shared }) {
   const sun = useRef<THREE.DirectionalLight>(null!)
+  const hemi = useRef<THREE.HemisphereLight>(null!)
   useEffect(() => {
     const l = sun.current
     l.target.position.set(0, 0, 0)
     l.target.updateMatrixWorld()
   }, [])
-  const p = SUN_DIR.clone().multiplyScalar(40)
+  useFrame(() => {
+    const st = sh.state.current
+    const k = st.intro === 'done' ? 1 : st.intro === 'waiting' || sh.sim.swoopAt < 0 ? 0 : st.rm ? 1 : clamp((performance.now() / 1000 - sh.sim.swoopAt) / SWOOP_S, 0, 1)
+    hemi.current.color.lerpColors(NIGHT_L.sky, DUSK.sky, k)
+    hemi.current.groundColor.lerpColors(NIGHT_L.ground, DUSK.ground, k)
+    hemi.current.intensity = THREE.MathUtils.lerp(NIGHT_L.hemi, DUSK.hemi, k)
+    sun.current.color.lerpColors(NIGHT_L.sun, DUSK.sun, k)
+    sun.current.intensity = THREE.MathUtils.lerp(NIGHT_L.key, DUSK.key, k)
+    // the shadow box follows the bot so the long path keeps its shadows
+    const x = Math.round(sh.sim.x / 4) * 4
+    const z = Math.round(sh.sim.z / 4) * 4
+    sun.current.position.set(x + SUN_P.x, SUN_P.y, z + SUN_P.z)
+    sun.current.target.position.set(x, 0, z)
+    sun.current.target.updateMatrixWorld()
+  })
   return (
     <>
-      <hemisphereLight args={['#fff1cf', '#7fae5c', 1.6]} />
+      <hemisphereLight ref={hemi} args={['#ffc9a8', '#6a3f9e', 1.45]} />
       <directionalLight
         ref={sun}
-        position={[p.x, p.y, p.z]}
-        intensity={2.4}
-        color="#fff0d2"
+        position={[SUN_P.x, SUN_P.y, SUN_P.z]}
+        intensity={2.5}
+        color="#ffc58a"
         castShadow
         shadow-mapSize={[1024, 1024]}
         shadow-camera-left={-27}
@@ -699,10 +836,15 @@ function GroundPicker({ sh }: { sh: Shared }) {
         sh.sim.everMoved = true
       }}
     >
-      <planeGeometry args={[46, 46]} />
+      <planeGeometry args={[200, 200]} />
       <meshBasicMaterial visible={false} />
     </mesh>
   )
+}
+
+function Loaded({ onLoad }: { onLoad: () => void }) {
+  useEffect(() => onLoad(), []) // eslint-disable-line react-hooks/exhaustive-deps
+  return null
 }
 
 function DevProbe() {
@@ -770,22 +912,30 @@ function Joystick({ sim }: { sim: Sim }) {
   )
 }
 
+const SUN_P = SUN_DIR.clone().multiplyScalar(40)
+
+const HINT_KEY = 'tomopals.controlsHintSeen'
+
 const CSS = `
-.kb-world { position: relative; width: 100%; height: 100%; overflow: hidden; background: ${PALETTE.bg}; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.kb-world { position: relative; width: 100%; height: 100%; overflow: hidden; background: ${NIGHT}; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 .kb-world canvas { display: block; }
-.kb-world-prompt { pointer-events: auto; display: inline-flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 7px 0 18px; border-radius: 999px; border: 2px solid ${INK}; background: #fbf3dc; color: #4a2e1c; font: 600 16px/1 Fredoka, "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif; white-space: nowrap; cursor: pointer; box-shadow: 0 3px 0 ${INK}, 0 10px 22px rgba(80,50,20,0.18); animation: kbw-in 220ms cubic-bezier(.2,.8,.2,1); transition: transform 120ms ease, box-shadow 120ms ease, background 120ms ease; }
-.kb-world-prompt:hover { background: #fff8e6; }
+.kb-world-prompt { pointer-events: auto; display: inline-flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 7px 0 18px; border-radius: 999px; border: 2px solid rgba(255,255,255,0.8); background: rgba(26,15,43,0.86); color: #fff; font: 600 16px/1 Fredoka, "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif; white-space: nowrap; cursor: pointer; box-shadow: 0 3px 0 ${INK}, 0 10px 22px rgba(80,50,20,0.18); animation: kbw-in 220ms cubic-bezier(.2,.8,.2,1); transition: transform 120ms ease, box-shadow 120ms ease, background 120ms ease; }
+.kb-world-prompt:hover { background: rgba(48,28,80,0.92); }
 .kb-world-prompt:active { transform: translateY(2px); box-shadow: 0 1px 0 ${INK}, 0 6px 14px rgba(80,50,20,0.16); }
 .kb-world-prompt:focus-visible { outline: 3px solid var(--zc); outline-offset: 3px; }
 .kb-world-prompt kbd { display: inline-grid; place-items: center; min-width: 28px; height: 28px; border-radius: 999px; background: var(--zc); border: 2px solid ${INK}; color: ${INK}; font: 700 13px/1 Fredoka, ui-rounded, system-ui, sans-serif; }
 .kb-world-prompt span:only-child { padding-right: 10px; }
-.kb-world-float { padding: 6px 12px; border-radius: 999px; border: 2px solid ${INK}; background: #fbf3dc; color: #4a2e1c; box-shadow: inset 0 -3px 0 var(--fc); font: 700 15px/1 Fredoka, ui-rounded, system-ui, sans-serif; white-space: nowrap; animation: kbw-float 1.3s cubic-bezier(.2,.8,.2,1) forwards; }
-.kb-world-joy { position: absolute; left: calc(20px + env(safe-area-inset-left)); bottom: calc(28px + env(safe-area-inset-bottom)); width: 116px; height: 116px; border-radius: 50%; background: rgba(251,243,220,0.7); border: 2px solid ${INK}; touch-action: none; z-index: 5; display: grid; place-items: center; }
+.kb-world-float { padding: 6px 12px; border-radius: 999px; border: 2px solid ${INK}; background: rgba(26,15,43,0.86); color: #fff; box-shadow: inset 0 -3px 0 var(--fc); font: 700 15px/1 Fredoka, ui-rounded, system-ui, sans-serif; white-space: nowrap; animation: kbw-float 1.3s cubic-bezier(.2,.8,.2,1) forwards; }
+.kb-world-joy { position: absolute; left: calc(20px + env(safe-area-inset-left)); bottom: calc(28px + env(safe-area-inset-bottom)); width: 116px; height: 116px; border-radius: 50%; background: rgba(26,15,43,0.55); border: 2px solid rgba(255,255,255,0.7); touch-action: none; z-index: 5; display: grid; place-items: center; }
 .kb-world-knob { width: 48px; height: 48px; border-radius: 50%; background: ${PALETTE.sun}; border: 2px solid ${INK}; box-shadow: 0 3px 0 ${INK}; transition: transform 60ms linear; pointer-events: none; }
-.kb-world-hint { position: absolute; left: calc(16px + env(safe-area-inset-left)); bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 5; display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px; max-width: min(440px, calc(100% - 32px)); color: #4a2e1c; font: 500 13px/1 Fredoka, "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif; pointer-events: none; transition: opacity 400ms ease, transform 400ms ease; }
-.kb-world-hint > span { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: rgba(251,243,220,0.88); border: 1.5px solid rgba(43,29,20,0.25); white-space: nowrap; }
-.kb-world-hint[data-hide="true"] { opacity: 0; transform: translateY(8px); }
-.kb-world-hint kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 6px; border: 1.5px solid ${INK}; background: #fffaf0; box-shadow: 0 2px 0 ${INK}; color: ${INK}; font: 600 11px/1 Fredoka, ui-rounded, system-ui, sans-serif; }
+.kb-world-hint { position: absolute; left: calc(16px + env(safe-area-inset-left)); bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 5; display: flex; align-items: center; gap: 14px; max-width: calc(100% - 32px); padding: 5px 5px 5px 14px; border-radius: 999px; background: rgba(26,15,43,0.82); border: 1.5px solid rgba(255,255,255,0.25); color: #fff; font: 500 13px/1 Fredoka, "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif; white-space: nowrap; pointer-events: none; transition: opacity 400ms ease, transform 400ms ease; }
+.kb-world-hint > span { display: inline-flex; align-items: center; gap: 6px; }
+.kb-world-hint[data-hide="true"] { opacity: 0; transform: translateY(8px); visibility: hidden; transition: opacity 400ms ease, transform 400ms ease, visibility 0s 400ms; }
+.kb-world-hint-x { pointer-events: auto; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 999px; border: 0; background: transparent; color: #fff; font: 600 16px/1 Fredoka, ui-rounded, system-ui, sans-serif; cursor: pointer; }
+.kb-world-hint-x:hover { background: rgba(255,255,255,0.12); }
+.kb-world-hint-x:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+@media (max-width: 560px) { .kb-world-hint { white-space: normal; } }
+.kb-world-hint kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 6px; border: 1.5px solid rgba(255,255,255,0.8); background: transparent; box-shadow: 0 2px 0 rgba(255,255,255,0.35); color: #fff; font: 600 11px/1 Fredoka, ui-rounded, system-ui, sans-serif; }
 .kb-world-hint kbd + kbd { margin-left: -3px; }
 .kb-world-hint.touch { bottom: calc(160px + env(safe-area-inset-bottom)); }
 @keyframes kbw-in { from { opacity: 0; transform: translateY(6px) scale(0.96); } }
@@ -796,44 +946,92 @@ const CSS = `
 export default function World(props: WorldProps) {
   const {
     mode, pet, emote, levelRef, listening = false, leaderboard, videoEl, travel, onArrive, onZoneChange, onInteract, onPoke, onPickup,
-    controlsEnabled = true, className,
+    controlsEnabled = true, className, intro = 'done', onIntroDone, onAssetsReady, feast,
   } = props
   const rm = useMedia('(prefers-reduced-motion: reduce)')
   const touch = useMedia('(pointer: coarse)')
   const [zone, setZone] = useState<ZoneId | null>(null)
   const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.hidden)
-  const [hintGone, setHintGone] = useState(false)
+  // the controls hint shows on the first visit only
+  const [hintGone, setHintGone] = useState(() => {
+    try {
+      return localStorage.getItem(HINT_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
   const wrap = useRef<HTMLDivElement>(null)
 
   const shown = pet ?? (mode === 'landing' ? GENERIC : null)
   const hatched = !!shown && shown.stage !== 'egg'
 
-  const inputs = useRef<RobotInputs>({ pet: shown, emote, levelRef, listening, reducedMotion: rm, hovered: false, dragYaw: 0, pokeAt: 0, pointer: { x: 0, y: 0 } })
+  const inputs = useRef<RobotInputs>({ pet: shown, emote, levelRef, listening, reducedMotion: rm, hovered: false, dragYaw: 0, pokeAt: 0, pointer: { x: 0, y: 0 }, species: shown?.species, speed: 0 })
   inputs.current.pet = shown
-  inputs.current.emote = emote
+  inputs.current.species = shown?.species
+  // the feast's own emote wins until the emote prop changes again (the Robot replays on every `at` change)
+  const feastEmote = useRef<RobotInputs['emote']>(null)
+  const lastEmoteAt = useRef(emote?.at)
+  if (emote?.at !== lastEmoteAt.current) {
+    lastEmoteAt.current = emote?.at
+    feastEmote.current = null
+  }
+  inputs.current.emote = feastEmote.current ?? emote
   inputs.current.levelRef = levelRef
   inputs.current.listening = listening
   inputs.current.reducedMotion = rm
 
   const cbs = useRef<Cbs>({})
-  cbs.current = { onArrive, onZoneChange, onInteract, onPoke, onPickup }
-  const state = useRef({ mode, hatched, controls: controlsEnabled, rm, egg: !!shown && !hatched })
-  state.current = { mode, hatched, controls: controlsEnabled, rm, egg: !!shown && !hatched }
+  cbs.current = { onArrive, onZoneChange, onInteract, onPoke, onPickup, onIntroDone }
+  const introDone = intro === 'done'
+  const controls = controlsEnabled && introDone
+  const state = useRef({ mode, hatched, controls, rm, egg: !!shown && !hatched, intro })
+  state.current = { mode, hatched, controls, rm, egg: !!shown && !hatched, intro }
 
   const sh = useMemo<Shared>(() => {
     const sim: Sim = {
       x: 0, z: 0, y: 0, heading: Math.PI, speed: 0, turnVel: 0, accel: 0, nod: 0, keys: new Set(), boost: false,
       joy: { active: false, x: 0, y: 0, refYaw: 0 }, target: null, settle: null, zone: null, camYaw: Math.PI, userYaw: 0, userPitch: 0,
-      zoom: 1, lastOrbit: -10, hatchAt: -10, marker: null, everMoved: false, idle: 1,
+      zoom: 1, lastOrbit: -10, hatchAt: -10, marker: null, everMoved: false, idle: 1, swoopAt: -1, air: 0, vy: 0, wantJump: false, feast: null,
     }
-    return { sim, inputs, cbs, state, setZone, fx: new ParticlePool(new THREE.IcosahedronGeometry(1, 0), 160) }
+    return { sim, inputs, cbs, state, setZone, fx: new ParticlePool(new THREE.IcosahedronGeometry(1, 0), 160), feastEmote }
   }, [])
   const sim = sh.sim
+  useEffect(() => {
+    // dev only: lets the lab scripts place the bot (e.g. at the far end of the trail)
+    if (import.meta.env.DEV) (window as unknown as { __worldSim?: Sim }).__worldSim = sim
+  }, [sim])
 
   // emote hooks: hatch push-in
   useEffect(() => {
     if (emote?.kind === 'hatch') sim.hatchAt = performance.now() / 1000
   }, [emote?.at, emote?.kind, sim])
+
+  // intro: stamp the swoop start; the world pops in relative to it
+  useEffect(() => {
+    if (intro === 'swoop') sim.swoopAt = performance.now() / 1000
+    else if (intro === 'waiting') sim.swoopAt = -1
+  }, [intro, sim])
+  const revealSince = useCallback((): number | null => {
+    const st = state.current
+    if (st.intro === 'done') return Infinity
+    if (st.intro === 'waiting' || sim.swoopAt < 0) return null
+    return performance.now() / 1000 - sim.swoopAt
+  }, [sim])
+  const introPhase = useCallback(() => state.current.intro, [])
+  const playActive = useCallback(() => state.current.mode === 'play' && state.current.hatched, [])
+
+  // assets: letters built + models resolved
+  const assets = useRef({ letters: false, models: false, sent: false })
+  const assetCb = useRef(onAssetsReady)
+  assetCb.current = onAssetsReady
+  const assetDone = useCallback((k: 'letters' | 'models') => {
+    const a = assets.current
+    a[k] = true
+    if (a.letters && a.models && !a.sent) {
+      a.sent = true
+      assetCb.current?.()
+    }
+  }, [])
 
   // travel requests
   useEffect(() => {
@@ -846,6 +1044,38 @@ export default function World(props: WorldProps) {
     else sim.target = { x, z, zone: travel.zone, travel: true, interact: false }
   }, [travel?.at, travel?.zone, sim]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // feeding cut-scene: starts once per `feast.at`
+  useEffect(() => {
+    if (!feast) return
+    const st = state.current
+    if (st.mode !== 'play' || !st.hatched || st.intro !== 'done') return
+    if (sim.feast) feastStep(sh, true)
+    const [x, z] = freePoint(sim.x + Math.sin(sim.heading) * 2.8, sim.z + Math.cos(sim.heading) * 2.8)
+    sim.feast = { ev: feast, t0: performance.now() / 1000, x, z, ate: false, done: false }
+    // roll up to just short of where it lands
+    const dx = x - sim.x
+    const dz = z - sim.z
+    const l = Math.hypot(dx, dz)
+    sim.settle = null
+    sim.target = l > 1.3 ? { x: x - (dx / l) * 1.15, z: z - (dz / l) * 1.15, zone: null, travel: false, interact: false } : null
+  }, [feast?.at]) // eslint-disable-line react-hooks/exhaustive-deps
+  // any key or click skips it
+  useEffect(() => {
+    const skip = (e: Event) => {
+      if (!sim.feast) return
+      if (e instanceof KeyboardEvent && (e.metaKey || e.ctrlKey || e.altKey || isTyping(document.activeElement))) return
+      feastStep(sh, true)
+    }
+    window.addEventListener('keydown', skip, true)
+    window.addEventListener('pointerdown', skip, true)
+    return () => {
+      window.removeEventListener('keydown', skip, true)
+      window.removeEventListener('pointerdown', skip, true)
+    }
+  }, [sh, sim])
+  const feastRun = useCallback(() => sim.feast, [sim])
+  const botPos = useCallback(() => ({ x: sim.x, y: sim.y + sim.air, z: sim.z }), [sim])
+
   // keyboard
   useEffect(() => {
     const DRIVE = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
@@ -853,6 +1083,14 @@ export default function World(props: WorldProps) {
       const st = state.current
       if (!st.controls || st.mode !== 'play' || isTyping(document.activeElement) || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') sim.boost = true
+      if (e.code === 'Space') {
+        const ae = document.activeElement
+        // Space on a focused button presses that button instead
+        if (ae && ae !== document.body && ae.closest('button, a, [role="button"]')) return
+        e.preventDefault()
+        if (st.hatched && !e.repeat) sim.wantJump = true
+        return
+      }
       if (DRIVE.has(e.code)) {
         if (!st.hatched) return
         sim.keys.add(e.code)
@@ -886,13 +1124,13 @@ export default function World(props: WorldProps) {
     }
   }, [sim])
   useEffect(() => {
-    if (!controlsEnabled || mode !== 'play') {
+    if (!controls || mode !== 'play') {
       sim.keys.clear()
       sim.boost = false
       sim.joy.active = false
       sim.joy.x = sim.joy.y = 0
     }
-  }, [controlsEnabled, mode, sim])
+  }, [controls, mode, sim])
 
   // pause rendering when the tab is hidden
   useEffect(() => {
@@ -902,6 +1140,15 @@ export default function World(props: WorldProps) {
   }, [])
 
   // hide the controls hint after the first move
+  const hintShown = mode === 'play' && hatched && introDone && !hintGone
+  useEffect(() => {
+    if (!hintShown) return
+    try {
+      localStorage.setItem(HINT_KEY, '1')
+    } catch {
+      // private mode: it just shows again next visit
+    }
+  }, [hintShown])
   useEffect(() => {
     if (hintGone || mode !== 'play' || !hatched) return
     const id = window.setInterval(() => {
@@ -1011,29 +1258,42 @@ export default function World(props: WorldProps) {
       >
         <fog attach="fog" args={[FOG_COLOR, 30, 92]} />
         <DevProbe />
-        <Lights />
-        <Yard />
-        <Suspense fallback={null}>
-          <Models />
-        </Suspense>
-        <Zones
-          active={zone}
-          showPrompt={playing && controlsEnabled}
-          touch={touch}
-          rm={rm}
-          leaderboard={leaderboard}
-          videoEl={videoEl}
-          onPrompt={onPrompt}
-          onZoneClick={onZoneClick}
-        />
+        <Lights sh={sh} />
+        {!introDone && <Diorama phase={introPhase} since={revealSince} rm={rm} />}
+        <Reveal since={revealSince} delay={0} rm={rm}>
+          <Yard />
+        </Reveal>
+        <Reveal since={revealSince} delay={0.18} rm={rm}>
+          <Suspense fallback={null}>
+            <Models />
+            <Loaded onLoad={() => assetDone('models')} />
+          </Suspense>
+        </Reveal>
+        <Reveal since={revealSince} delay={0.3} rm={rm}>
+          <Zones
+            active={zone}
+            showPrompt={playing && controls}
+            touch={touch}
+            rm={rm}
+            leaderboard={leaderboard}
+            videoEl={videoEl}
+            onPrompt={onPrompt}
+            onZoneClick={onZoneClick}
+          />
+        </Reveal>
+        <Reveal since={revealSince} delay={0.36} rm={rm}>
+          <Trail rm={rm} />
+        </Reveal>
+        <Playground pet={sim} revealAt={revealSince} active={playActive} rm={rm} onReady={() => assetDone('letters')} />
         <GroundPicker sh={sh} />
         {shown && <Bot sh={sh} />}
         <Pickups sh={sh} />
         <Fx sh={sh} />
+        <Feast run={feastRun} bot={botPos} fx={sh.fx} rm={rm} />
         <CameraRig sh={sh} />
       </Canvas>
-      {playing && touch && controlsEnabled && <Joystick sim={sim} />}
-      {playing && (
+      {playing && touch && controls && <Joystick sim={sim} />}
+      {playing && introDone && (
         <div className={`kb-world-hint${touch ? ' touch' : ''}`} data-hide={hintGone} aria-hidden={hintGone}>
           {touch ? (
             <span>Drag the stick to drive. Tap the ground to go there.</span>
@@ -1041,10 +1301,14 @@ export default function World(props: WorldProps) {
             <>
               <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>Drive</span>
               <span><kbd>Shift</kbd>Boost</span>
-              <span><kbd>E</kbd>Use a place</span>
-              <span>Drag to look · scroll to zoom</span>
+              <span><kbd>Space</kbd>Jump</span>
+              <span><kbd>E</kbd>Use</span>
+              <span>Drag to look</span>
             </>
           )}
+          <button type="button" className="kb-world-hint-x" aria-label="Hide controls help" tabIndex={hintGone ? -1 : 0} onClick={() => setHintGone(true)}>
+            ×
+          </button>
         </div>
       )}
     </div>

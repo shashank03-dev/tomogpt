@@ -19,7 +19,8 @@ export function safeErr(e: unknown): string {
 }
 
 // Tried in order. A busy model (503) or a slow one moves on to the next instead of hanging the chat.
-const CHAT_MODELS = [...new Set([CHAT_MODEL, 'gemini-3.5-flash', 'gemini-3.1-flash-lite'])]
+// The lite models stay responsive when the flash models are overloaded (seen: 3.8/3.5 flash hanging past 20 s).
+const CHAT_MODELS = [...new Set([CHAT_MODEL, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash'])]
 const CHAT_TIMEOUT_MS = 10_000
 const downUntil = new Map<string, number>()
 

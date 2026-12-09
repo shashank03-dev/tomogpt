@@ -1,28 +1,30 @@
 @import "tailwindcss";
 
-/* Warm daylight storybook theme: cream paper panels, brown ink, pill buttons. */
+/* Dusk theme to match the night world: dark plum glass panels, white text, warm orange accent.
+   Token names are kept from the old light theme: "ink" is now the text color, "cream" the dark surface. */
 @theme {
-  --color-bg: #f4ecd8;
-  --color-cream: #fffaf0;
-  --color-panel: #fffaf0;
-  --color-panel-2: #ffffff;
-  --color-panel-3: #f3e8d4;
-  --color-line: rgb(43 33 27 / 0.1);
-  --color-line-strong: rgb(43 33 27 / 0.18);
-  --color-ink: #2b211b;
-  --color-muted: #6b5a4a;
-  --color-dim: #7a6755;
-  --color-brown: #8a5a2b;
-  --color-orange: #b4541c;
-  --color-cyan: #3aa7d9;
-  --color-amber: #f2a93b;
-  --color-pink: #e8608f;
-  --color-warn: #e5533d;
-  --color-danger: #c0412c;
-  --color-ok: #3d8a4c;
-  --color-focus: #1f6fb2;
+  --color-bg: #170f22;
+  --color-cream: #1c1328;
+  --color-panel: #1c1328;
+  --color-panel-2: #241832;
+  --color-panel-3: rgb(255 255 255 / 0.08);
+  --color-line: rgb(255 240 230 / 0.12);
+  --color-line-strong: rgb(255 240 230 / 0.22);
+  --color-ink: #fdf6ef;
+  --color-muted: #d9cbe0;
+  --color-dim: #b7a7c4;
+  --color-brown: #ffbf8f;
+  --color-orange: #ff9b5c;
+  --color-cyan: #5cc8f2;
+  --color-amber: #f7b246;
+  --color-pink: #f0709b;
+  --color-warn: #ff6b57;
+  --color-danger: #ff8a7a;
+  --color-ok: #74d38c;
+  --color-focus: #8fd8ff;
+  --color-on-accent: #2a1206;
 
-  --font-display: "Fredoka", ui-rounded, system-ui, sans-serif;
+  --font-display: "Amatic SC", "Chalkboard SE", "Comic Sans MS", cursive;
   --font-sans: "Nunito", ui-rounded, system-ui, -apple-system, sans-serif;
   --font-mono: "Nunito", ui-rounded, system-ui, sans-serif;
 
@@ -34,7 +36,7 @@
 html {
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
-  color-scheme: light;
+  color-scheme: dark;
   background: var(--color-bg);
 }
 html,
@@ -79,15 +81,18 @@ button,
   outline-offset: 2px;
 }
 ::selection {
-  background: rgb(242 169 59 / 0.4);
+  background: rgb(255 155 92 / 0.4);
 }
 
 .tnum {
   font-variant-numeric: tabular-nums;
 }
+/* Amatic SC is tall and narrow: size it by cap height so existing px sizes stay readable. */
 .font-display {
   font-family: var(--font-display);
-  letter-spacing: -0.01em;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-size-adjust: cap-height 0.78;
 }
 .font-mono {
   font-variant-numeric: tabular-nums;
@@ -112,16 +117,15 @@ button,
   pointer-events: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.45 0 0 0 0 0.33 0 0 0 0 0.2 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   background-size: 240px 240px;
-  mix-blend-mode: multiply;
-  opacity: 0.15;
+  mix-blend-mode: overlay;
+  opacity: 0.12;
 }
 .paper-vignette {
   position: fixed;
   inset: 0;
   z-index: 5;
   pointer-events: none;
-  background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgb(120 84 40 / 0.22) 100%);
-  mix-blend-mode: multiply;
+  background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgb(10 4 20 / 0.45) 100%);
 }
 
 @layer components {
@@ -129,11 +133,14 @@ button,
   .panel,
   .hud-panel {
     position: relative;
-    background: var(--color-cream);
+    background: rgb(28 19 40 / 0.86);
+    -webkit-backdrop-filter: blur(14px) saturate(1.2);
+    backdrop-filter: blur(14px) saturate(1.2);
+    color: var(--color-ink);
     border-radius: 18px;
     box-shadow:
-      0 1px 2px rgb(92 60 24 / 0.1),
-      0 10px 30px -10px rgb(92 60 24 / 0.3);
+      inset 0 0 0 1px rgb(255 240 230 / 0.13),
+      0 12px 32px -12px rgb(5 0 15 / 0.7);
   }
   .menu-item {
     display: flex;
@@ -154,35 +161,35 @@ button,
     }
   }
 
-  /* Translucent cream hint chip, bold brown text. */
+  /* Dark glass hint chip, white text. */
   .hint-chip {
     border-radius: 999px;
-    background: rgb(255 250 240 / 0.78);
+    background: rgb(28 19 40 / 0.78);
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
-    color: #4a3626;
+    color: var(--color-ink);
     font-weight: 800;
-    box-shadow: 0 4px 16px -8px rgb(92 60 24 / 0.35);
+    box-shadow:
+      inset 0 0 0 1px rgb(255 240 230 / 0.12),
+      0 4px 16px -8px rgb(5 0 15 / 0.6);
   }
 
-  /* Pet speech bubble: white, ink border, tail. */
+  /* Pet speech bubble: warm white paper with a tail, dark text, so it pops on the night world. */
   .bubble {
     position: relative;
-    background: #fff;
-    border: 2px solid var(--color-ink);
+    background: #fff8f0;
+    color: #2a1a33;
     border-radius: 18px;
-    box-shadow: 0 8px 22px -12px rgb(43 33 27 / 0.45);
+    box-shadow: 0 10px 26px -12px rgb(5 0 15 / 0.8);
   }
   .bubble::after {
     content: "";
     position: absolute;
     left: 28px;
-    bottom: -9px;
+    bottom: -7px;
     width: 14px;
     height: 14px;
-    background: #fff;
-    border-right: 2px solid var(--color-ink);
-    border-bottom: 2px solid var(--color-ink);
+    background: #fff8f0;
     transform: rotate(45deg);
   }
 
@@ -199,7 +206,7 @@ button,
     font-size: 15px;
     line-height: 1;
     white-space: nowrap;
-    border: 1.5px solid transparent;
+    border: 1px solid transparent;
     cursor: pointer;
     transition:
       transform 160ms var(--ease-out),
@@ -216,15 +223,19 @@ button,
     opacity: 0.5;
   }
   .btn-primary {
-    background: var(--color-ink);
-    color: var(--color-cream);
-    box-shadow: 0 6px 16px -8px rgb(43 33 27 / 0.6);
+    background: var(--color-orange);
+    color: var(--color-on-accent);
+    box-shadow:
+      0 0 0 1px rgb(255 210 170 / 0.4) inset,
+      0 8px 22px -8px rgb(255 120 50 / 0.6);
   }
   .btn-ghost {
-    background: #fff;
+    background: rgb(28 19 40 / 0.82);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
     color: var(--color-ink);
-    border-color: rgb(43 33 27 / 0.14);
-    box-shadow: 0 2px 8px -4px rgb(92 60 24 / 0.25);
+    border-color: rgb(255 240 230 / 0.18);
+    box-shadow: 0 4px 14px -6px rgb(5 0 15 / 0.6);
   }
   .btn-quiet {
     background: transparent;
@@ -232,48 +243,14 @@ button,
   }
   @media (hover: hover) and (pointer: fine) {
     .btn-primary:hover:not(:disabled) {
-      background: #3d2f26;
+      background: #ffb07a;
     }
     .btn-ghost:hover:not(:disabled) {
-      background: var(--color-panel-3);
+      background: rgb(48 34 64 / 0.92);
     }
     .btn-quiet:hover:not(:disabled),
     .link:hover {
       color: var(--color-ink);
-    }
-  }
-
-  /* Big care buttons */
-  .care {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 10px;
-    min-height: 84px;
-    padding: 12px 14px;
-    border-radius: 16px;
-    background: #fff;
-    border: 1.5px solid rgb(43 33 27 / 0.1);
-    color: var(--color-ink);
-    text-align: left;
-    cursor: pointer;
-    transition:
-      transform 140ms var(--ease-out),
-      background-color 160ms ease,
-      border-color 160ms ease;
-  }
-  .care:active:not(:disabled) {
-    transform: scale(0.96);
-    background: var(--color-panel-3);
-  }
-  .care:disabled {
-    cursor: not-allowed;
-    opacity: 0.55;
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .care:hover:not(:disabled) {
-      border-color: var(--care-color);
     }
   }
 
@@ -283,24 +260,33 @@ button,
     min-height: 46px;
     padding: 0 16px;
     border-radius: 14px;
-    background: #fff;
-    border: 1.5px solid var(--color-line-strong);
+    background: rgb(8 3 16 / 0.35);
+    border: 1px solid var(--color-line-strong);
     color: var(--color-ink);
     font-weight: 600;
     transition:
       border-color 160ms ease,
       box-shadow 160ms ease;
   }
+  textarea.field {
+    padding: 12px 16px;
+    line-height: 1.45;
+    resize: none;
+  }
   .field::placeholder {
-    color: #9a8775;
+    color: #a493b4;
   }
   .field:focus {
     outline: none;
     border-color: var(--color-focus);
-    box-shadow: 0 0 0 3px rgb(31 111 178 / 0.22);
+    box-shadow: 0 0 0 3px rgb(143 216 255 / 0.25);
   }
   .field[aria-invalid="true"] {
     border-color: var(--color-danger);
+  }
+  select.field option {
+    background: var(--color-panel-2);
+    color: var(--color-ink);
   }
 }
 
@@ -308,7 +294,7 @@ button,
 .meter-track {
   height: 8px;
   border-radius: 999px;
-  background: rgb(43 33 27 / 0.09);
+  background: rgb(255 240 230 / 0.12);
   overflow: hidden;
 }
 .meter-fill {
@@ -378,13 +364,13 @@ button,
   width: 18px;
   height: 18px;
   border-radius: 999px;
-  border: 2px solid rgb(43 33 27 / 0.15);
+  border: 2px solid rgb(255 240 230 / 0.2);
   border-top-color: var(--color-ink);
   animation: spin 0.8s linear infinite;
 }
 .spinner-on-dark {
-  border-color: rgb(255 250 240 / 0.25);
-  border-top-color: var(--color-cream);
+  border-color: rgb(42 18 6 / 0.25);
+  border-top-color: var(--color-on-accent);
 }
 
 @keyframes skeleton {
@@ -393,14 +379,14 @@ button,
   }
 }
 .skeleton {
-  background: rgb(43 33 27 / 0.07);
+  background: rgb(255 240 230 / 0.08);
   border-radius: 12px;
   animation: skeleton 1.4s ease-in-out infinite;
 }
 
 .scroll-thin {
   scrollbar-width: thin;
-  scrollbar-color: rgb(43 33 27 / 0.2) transparent;
+  scrollbar-color: rgb(255 240 230 / 0.22) transparent;
 }
 
 .safe-x {
@@ -419,8 +405,7 @@ button,
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
   }
-  .btn:active:not(:disabled),
-  .care:active:not(:disabled) {
+  .btn:active:not(:disabled) {
     transform: none;
   }
   .meter-fill {

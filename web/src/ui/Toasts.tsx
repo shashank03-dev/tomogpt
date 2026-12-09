@@ -52,13 +52,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             >
               <span
                 aria-hidden="true"
-                className="grid size-9 shrink-0 place-items-center rounded-full ring-2 ring-ink/15 ring-inset"
+                className="grid size-9 shrink-0 place-items-center rounded-full ring-2 ring-black/15 ring-inset"
                 style={{
                   background:
                     t.tone === 'error' ? 'var(--color-warn)' : (t.color ?? 'var(--color-amber)'),
                 }}
               >
-                <span className="text-[14px] font-extrabold text-ink">
+                <span className="text-[14px] font-extrabold text-on-accent">
                   {t.tone === 'yuck' ? 'X' : t.tone === 'error' ? '!' : t.tone === 'meal' ? '+' : 'i'}
                 </span>
               </span>

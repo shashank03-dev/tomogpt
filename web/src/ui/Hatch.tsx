@@ -27,34 +27,36 @@ export default function HatchCard({ onHatched }: { onHatched: (pet: PetView) => 
   }
 
   return (
-    <section aria-labelledby="hatch-h" className="hud-panel pointer-events-auto w-full max-w-[480px] p-5 text-center sm:p-6">
+    <section aria-labelledby="hatch-h" className="hud-panel pointer-events-auto w-full max-w-[520px] p-5 text-center sm:p-6">
       <p className="eyebrow">Bay 01 · Incubator</p>
-      <h1 id="hatch-h" className="font-display mt-2 text-[28px] leading-tight font-extrabold text-balance">
+      <h1 id="hatch-h" className="font-display mt-1 text-[40px] leading-none text-balance">
         Your scrap egg is warm
       </h1>
-      <p className="mt-1 text-[15px] text-muted">Something inside is tapping. Name it and crack it open.</p>
-      <form onSubmit={submit} noValidate className="mt-5 flex flex-col gap-3 sm:flex-row">
-        <label htmlFor="hatch-name" className="sr-only">
-          Bot name
-        </label>
-        <input
-          id="hatch-name"
-          className="field flex-1"
-          placeholder="Name your bot, e.g. Tinku"
-          maxLength={16}
-          autoComplete="off"
-          value={name}
-          onChange={(e) => {
-            setName(e.target.value)
-            if (error) setError(null)
-          }}
-          aria-invalid={!!error}
-          aria-describedby="hatch-msg"
-        />
-        <button type="submit" className="btn btn-primary sm:w-36" disabled={pending} aria-busy={pending}>
-          {pending && <span className="spinner spinner-on-dark" aria-hidden="true" />}
-          {pending ? 'Hatching' : 'Hatch'}
-        </button>
+      <p className="mt-2 text-[15px] text-muted">Something inside is tapping. Name it and crack it open.</p>
+      <form onSubmit={submit} noValidate className="mt-5 text-left">
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <label htmlFor="hatch-name" className="sr-only">
+            Bot name
+          </label>
+          <input
+            id="hatch-name"
+            className="field flex-1"
+            placeholder="Name your bot, e.g. Tinku"
+            maxLength={16}
+            autoComplete="off"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value)
+              if (error) setError(null)
+            }}
+            aria-invalid={!!error}
+            aria-describedby="hatch-msg"
+          />
+          <button type="submit" className="btn btn-primary sm:w-36" disabled={pending} aria-busy={pending}>
+            {pending && <span className="spinner spinner-on-dark" aria-hidden="true" />}
+            {pending ? 'Hatching' : 'Hatch'}
+          </button>
+        </div>
       </form>
       <p id="hatch-msg" role={error ? 'alert' : undefined} className={`mt-2 text-left text-[13px] ${error ? 'text-danger' : 'text-dim'}`}>
         {error ?? `${trimmed.length}/16 characters`}

@@ -1,8 +1,9 @@
 import { useId, useState, type FormEvent } from 'react'
 import { api, ApiError, passwordError, usernameError, type User } from '../api'
+import { BRAND } from '../brand'
 
 const STEPS = [
-  { n: '01', title: 'Hatch', body: 'Crack open a scrap egg and name your bot.' },
+  { n: '01', title: 'Hatch your bot', body: 'Crack open a scrap egg, name it, and tell it a bit about you.' },
   { n: '02', title: 'Feed it real junk on camera', body: 'Go live, hold up a biscuit or a spoon, ask if it wants to eat.' },
   { n: '03', title: 'It becomes what it eats', body: 'Every meal grows a part in that thing’s color and shapes its personality.' },
 ]
@@ -19,15 +20,11 @@ export default function Landing({ onAuthed }: { onAuthed: (u: User) => void }) {
     <div className="scroll-thin fixed inset-0 z-10 overflow-y-auto md:pointer-events-none md:overflow-visible">
       <div className="flex min-h-full flex-col gap-4 p-4 md:block md:p-0" style={{ paddingTop: 'max(16px, env(safe-area-inset-top))' }}>
         <section aria-labelledby="hero-h" className="panel pointer-events-auto p-5 md:absolute md:top-4 md:left-4 md:w-[440px] md:p-6">
-          <p className="eyebrow">Kabaadi Bot · RoboFiesta</p>
-          <h1 id="hero-h" className="font-display mt-2 text-[32px] leading-[1.08] font-bold md:text-[36px]">
-            Feed it junk.
-            <br />
-            It becomes what it eats.
+          <p className="eyebrow">{BRAND} · RoboFiesta</p>
+          <h1 id="hero-h" className="font-display mt-1 text-[44px] leading-[0.95] text-balance md:text-[52px]">
+            Enter an open world to explore with your bot
           </h1>
-          <p className="mt-3 text-[16px] text-muted">
-            A robot pet you feed with real junk you show it on camera, and what you feed it becomes who it is.
-          </p>
+          <p className="mt-3 text-[16px] text-muted">Drive it around at dusk, talk to it out loud, and feed it real junk on camera. It becomes what it eats.</p>
           <ol className="mt-4 flex flex-col gap-2.5 border-t border-line pt-4">
             {STEPS.map((s) => (
               <Step key={s.n} {...s} />
@@ -62,7 +59,7 @@ function DemoCta({ onAuthed }: { onAuthed: (u: User) => void }) {
     setError(null)
     setPending(true)
     try {
-      const res = await api.login('demo', 'kabaadi123')
+      const res = await api.login('demo', 'tomopals123')
       onAuthed(res.user)
     } catch (err) {
       setError((err as ApiError).message)
@@ -92,7 +89,7 @@ function DemoCta({ onAuthed }: { onAuthed: (u: User) => void }) {
 function Step({ n, title, body }: { n: string; title: string; body: string }) {
   return (
     <li className="flex gap-3">
-      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-[13px] font-extrabold text-cream tnum">{Number(n)}</span>
+      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-orange text-[13px] font-extrabold text-on-accent tnum">{Number(n)}</span>
       <div>
         <p className="leading-snug font-extrabold">{title}</p>
         <p className="text-[14px] leading-snug text-muted">{body}</p>
@@ -164,7 +161,7 @@ function AuthCard({ onAuthed }: { onAuthed: (u: User) => void }) {
               }
             }}
             className={`min-h-10 rounded-full text-[14px] font-extrabold transition-colors duration-150 ${
-              mode === m ? 'bg-white text-ink shadow-[0_1px_3px_rgb(80_50_20/0.18)]' : 'text-muted'
+              mode === m ? 'bg-orange text-on-accent' : 'text-muted'
             }`}
           >
             {m === 'signup' ? 'New bot' : 'Log in'}

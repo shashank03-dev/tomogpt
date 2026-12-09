@@ -116,7 +116,7 @@ function pathPts(bx: number, bz: number, bend: number): [number, number][] {
 }
 export const PATHS: [number, number][][] = [
   ...ZONES.map((z, i) => pathPts(STANDS[z.id][0], STANDS[z.id][1], i % 2 ? 1 : -1)),
-  pathPts(0, 23, 0.6), // out through the gate
+  [[0, 3], [0, 24]], // out through the gate onto the trail
 ]
 
 let groundCache: { tex: THREE.CanvasTexture; dirt: (x: number, z: number) => number } | null = null
@@ -128,10 +128,10 @@ export function makeGround() {
   const [c, g] = canvas(N, N)
   const r = rng(11)
   const P = (x: number, z: number) => [(x + GROUND_SIZE / 2) * S, (z + GROUND_SIZE / 2) * S] as const
-  g.fillStyle = '#8cc66b'
+  g.fillStyle = '#b3a43a'
   g.fillRect(0, 0, N, N)
   for (let i = 0; i < 260; i++) {
-    g.fillStyle = r() > 0.5 ? 'rgba(111,174,85,0.35)' : 'rgba(164,212,120,0.3)'
+    g.fillStyle = r() > 0.5 ? 'rgba(130,120,40,0.35)' : 'rgba(214,196,80,0.3)'
     g.beginPath()
     g.ellipse(r() * N, r() * N, 20 + r() * 60, 14 + r() * 40, r() * 3, 0, Math.PI * 2)
     g.fill()
@@ -155,13 +155,13 @@ export function makeGround() {
     disc(0, 0, 3.4)
     for (const z of ZONES) disc(STANDS[z.id][0], STANDS[z.id][1], 2.1)
   }
-  strokePaths(2.0, '#c9a46a')
-  strokePaths(1.6, '#e2c48f')
+  strokePaths(2.0, '#e07a45')
+  strokePaths(1.6, '#f6a463')
   // pebbles + worn centre line
   for (let i = 0; i < 3200; i++) {
     const x = r() * N
     const y = r() * N
-    g.fillStyle = r() > 0.5 ? 'rgba(80,130,60,0.25)' : 'rgba(190,225,140,0.25)'
+    g.fillStyle = r() > 0.5 ? 'rgba(110,100,30,0.25)' : 'rgba(230,210,110,0.25)'
     g.fillRect(x, y, 2, 4 + r() * 4)
   }
   const data = g.getImageData(0, 0, N, N).data
@@ -172,7 +172,8 @@ export function makeGround() {
     const iy = Math.floor(py)
     if (ix < 0 || iy < 0 || ix >= N || iy >= N) return 0
     const k = (iy * N + ix) * 4
-    return data[k] > 180 && data[k + 1] > 150 ? 1 : data[k] > 170 ? 0.5 : 0
+    // paths are orange (red well above green); grass is olive (red close to green)
+    return data[k] - data[k + 1] > 60 ? (data[k + 1] > 140 ? 1 : 0.5) : 0
   }
   const t = tex(c)
   t.anisotropy = 8

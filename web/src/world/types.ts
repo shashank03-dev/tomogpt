@@ -39,5 +39,28 @@ export interface WorldProps {
   onPickup?: (kind: PickupKind) => void
   /** Turn off keyboard driving while the user types in an overlay input. */
   controlsEnabled?: boolean
+  /**
+   * Opening intro (see ui/Intro.tsx). waiting: close diorama view, only the bot on its island, no driving.
+   * swoop: camera flies into the follow view and the world pops in. done / undefined: normal world.
+   */
+  intro?: 'waiting' | 'swoop' | 'done'
+  /** The swoop finished (or was skipped for reduced motion). Set `intro` to 'done' here. */
+  onIntroDone?: () => void
+  /** The world's own assets (font, letters, models) are in. Fires once. */
+  onAssetsReady?: () => void
+  /**
+   * Feeding cut-scene. Plays once each time `at` changes: the item drops from the sky near the bot, the camera
+   * moves in, the bot rolls to it and eats it (verdict picks the eat or yuck emote). Any key or click skips it.
+   */
+  feast?: FeastEvent | null
   className?: string
+}
+
+export interface FeastEvent {
+  item: string
+  /** food | metal | paper | electronics | cloth | plastic | glass | other: picks the dropped object's shape. */
+  category: string
+  color: string
+  verdict: 'yum' | 'yuck'
+  at: number
 }

@@ -2,16 +2,16 @@ import { useEffect, useMemo, useState } from 'react'
 import * as THREE from 'three'
 import { BOX, GROUND_SIZE, Merge, cylGeo, makeCloudTexture, makeGround, makeSignTexture, makeSunTexture, rng } from './art'
 import {
-  BUSHES, FENCE_R, JUNK, NEST_R, OBSTACLES, PALETTE, PINES, POND, SIGNPOST, STANDS, TREES, ZONES, ZONE_BY_ID,
+  BUSHES, FENCE_R, GATE_A, LOOKOUT, TRAIL_W, trailNearest, JUNK, NEST_R, OBSTACLES, PALETTE, PINES, POND, SIGNPOST, STANDS, TREES, ZONES, ZONE_BY_ID,
 } from './layout'
 import { loadFont, toonMat, toonMesh } from './toon'
 import { ZONE_LABEL } from './types'
 
 type V3 = [number, number, number]
 
-const SKY_TOP = '#f4ecd0'
-const SKY_HORIZON = '#efdfae'
-export const FOG_COLOR = '#efe4c2'
+const SKY_TOP = '#6b4fb3'
+const SKY_HORIZON = '#ffb38a'
+export const FOG_COLOR = '#f2a27e'
 export const SUN_DIR = new THREE.Vector3(-0.55, 0.62, -0.56).normalize()
 
 /** Local->world helper for a landmark that faces the plaza. */
@@ -107,9 +107,14 @@ const SPH = new THREE.SphereGeometry(1, 12, 8)
 const CONE = new THREE.ConeGeometry(1, 1, 9)
 const TORUS = new THREE.TorusGeometry(1, 0.42, 8, 16)
 
-function tree(m: Merge, fl: Merge, x: number, z: number, s: number, r: () => number, apples = false) {
+const TREE_COLS = [
+  ['#ff8fa3', '#f2709c', '#ffa07a'],
+  ['#b07ae0', '#9466d6', '#c99af0'],
+  ['#ffd25a', '#f2b33d', '#e8c84a'],
+]
+export function tree(m: Merge, fl: Merge, x: number, z: number, s: number, r: () => number, apples = false) {
   m.add(new THREE.CylinderGeometry(0.16, 0.26, 1, 7), PALETTE.woodDark, [x, 1.1 * s, z], [0, 0, 0], [s, 2.2 * s, s])
-  const cols = [PALETTE.leaf, PALETTE.leafLight, '#6db551']
+  const cols = TREE_COLS[Math.floor(r() * TREE_COLS.length)]
   const blobs: [number, number, number, number][] = [
     [0, 3.0, 0, 1.35],
     [0.8, 2.6, 0.3, 0.95],
@@ -126,17 +131,17 @@ function tree(m: Merge, fl: Merge, x: number, z: number, s: number, r: () => num
     fl.add(SPH, PALETTE.tomato, [x + Math.sin(a) * 1.25 * s, (2.5 + r() * 0.9) * s, z + Math.cos(a) * 1.25 * s], [0, 0, 0], 0.11 * s)
   }
 }
-function pine(m: Merge, x: number, z: number, s: number) {
+export function pine(m: Merge, x: number, z: number, s: number) {
   m.add(cylGeo(6), PALETTE.woodDark, [x, 0.5 * s, z], [0, 0, 0], [0.18 * s, 1 * s, 0.18 * s])
-  const col = ['#4f9a4a', '#5aa346', '#4a8f45']
+  const col = ['#7a4fb8', '#9466d6', '#6a43a3']
   for (let i = 0; i < 3; i++) m.add(CONE, col[i], [x, (1.6 + i * 1.05) * s, z], [0, i, 0], [(1.45 - i * 0.33) * s, (1.9 - i * 0.2) * s, (1.45 - i * 0.33) * s])
 }
-function bush(m: Merge, fl: Merge, x: number, z: number, s: number, r: () => number) {
+export function bush(m: Merge, fl: Merge, x: number, z: number, s: number, r: () => number) {
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + r()
     const d = i === 0 ? 0 : 0.55 * s
     const k = (i === 0 ? 0.85 : 0.6 + r() * 0.15) * s
-    m.add(SPH, i % 2 ? PALETTE.leafLight : '#68b04f', [x + Math.sin(a) * d, k * 0.7, z + Math.cos(a) * d], [0, 0, 0], [k, k * 0.85, k])
+    m.add(SPH, i % 2 ? '#c7c23f' : '#a9a634', [x + Math.sin(a) * d, k * 0.7, z + Math.cos(a) * d], [0, 0, 0], [k, k * 0.85, k])
   }
   for (let i = 0; i < 3; i++) {
     const a = r() * Math.PI * 2
@@ -168,6 +173,9 @@ function junk(m: Merge, x: number, z: number, s: number, r: () => number) {
   gear(m, PALETTE.sun, [x + 0.1 * s, 0.32 * s, z + 0.9 * s], 0.38 * s, [0.5, r(), 0.2])
 }
 
+/** Scenery must keep clear of the trail and the lookout so the camera never ends up inside it. */
+const nearTrail = (x: number, z: number, pad: number) => trailNearest(x, z).d < TRAIL_W + pad || Math.hypot(x - LOOKOUT.x, z - LOOKOUT.z) < LOOKOUT.r + pad
+
 function buildMeadow() {
   const M = new Merge() // outlined
   const F = new Merge() // small bits, no outline
@@ -178,19 +186,19 @@ function buildMeadow() {
   for (let i = 0; i < posts; i++) {
     const a0 = (i / posts) * Math.PI * 2
     const a1 = ((i + 1) / posts) * Math.PI * 2
-    const gate = (a: number) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 0.11
+    const gate = (a: number) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < GATE_A + 0.03
     const p0: V3 = [Math.sin(a0) * FENCE_R, 0, Math.cos(a0) * FENCE_R]
-    if (!gate(a0) || Math.abs(Math.atan2(Math.sin(a0), Math.cos(a0))) > 0.07) M.box(PALETTE.woodDark, [p0[0], 0.75, p0[2]], [0.2, 1.5, 0.2], [0, a0, 0])
+    if (Math.abs(Math.atan2(Math.sin(a0), Math.cos(a0))) > GATE_A + 0.02) M.box(PALETTE.woodDark, [p0[0], 0.75, p0[2]], [0.2, 1.5, 0.2], [0, a0, 0])
     if (gate((a0 + a1) / 2)) continue
     const p1: V3 = [Math.sin(a1) * FENCE_R, 0, Math.cos(a1) * FENCE_R]
     for (const y of [0.62, 1.15]) M.beam('#f4ead2', [p0[0], y, p0[2]], [p1[0], y, p1[2]], 0.11)
   }
   // gate arch
   for (const sgn of [-1, 1]) {
-    const a = sgn * 0.085
+    const a = sgn * GATE_A
     M.box(PALETTE.wood, [Math.sin(a) * FENCE_R, 1.6, Math.cos(a) * FENCE_R], [0.36, 3.2, 0.36])
   }
-  M.box(PALETTE.wood, [0, 3.25, FENCE_R], [4.2, 0.42, 0.42])
+  M.box(PALETTE.wood, [0, 3.25, FENCE_R * Math.cos(GATE_A)], [2 * FENCE_R * Math.sin(GATE_A) + 0.6, 0.42, 0.42])
 
   // ---------- nest in the plaza ----------
   M.cyl(PALETTE.wood, [0, 0, 0], NEST_R, 0.12, [0, 0, 0], 32)
@@ -208,19 +216,19 @@ function buildMeadow() {
   JUNK.forEach(([x, z, s]) => junk(M, x, z, s, r))
 
   // ---------- pond with lily pads ----------
-  M.cyl('#7fb0d0', [POND.x, 0.0, POND.z], POND.r + 0.3, 0.1, [0, 0, 0], 28)
+  M.cyl('#9ff0e0', [POND.x, 0.0, POND.z], POND.r + 0.3, 0.1, [0, 0, 0], 28)
   M.cyl(PALETTE.sky, [POND.x, 0.03, POND.z], POND.r, 0.1, [0, 0, 0], 28)
   for (let i = 0; i < 4; i++) {
     const a = r() * Math.PI * 2
-    F.cyl('#5aa346', [POND.x + Math.sin(a) * 1.4, 0.1, POND.z + Math.cos(a) * 1.4], 0.32, 0.02, [0, 0, 0], 10)
+    F.cyl('#a9a634', [POND.x + Math.sin(a) * 1.4, 0.1, POND.z + Math.cos(a) * 1.4], 0.32, 0.02, [0, 0, 0], 10)
   }
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2
-    M.add(SPH, '#cdbfa6', [POND.x + Math.sin(a) * (POND.r + 0.35), 0.12, POND.z + Math.cos(a) * (POND.r + 0.35)], [0, a, 0], [0.38, 0.22, 0.3])
+    M.add(SPH, '#d9cfff', [POND.x + Math.sin(a) * (POND.r + 0.35), 0.12, POND.z + Math.cos(a) * (POND.r + 0.35)], [0, a, 0], [0.38, 0.22, 0.3])
   }
 
   // ---------- forest + hills + cliffs outside the fence ----------
-  const free = (x: number, z: number, rad: number) => Math.hypot(x, z - 26) > 5 && OBSTACLES.every((o) => Math.hypot(x - o.x, z - o.z) > o.r + rad)
+  const free = (x: number, z: number, rad: number) => trailNearest(x, z).d > TRAIL_W + 2 + rad && OBSTACLES.every((o) => Math.hypot(x - o.x, z - o.z) > o.r + rad)
   for (let i = 0; i < 70; i++) {
     const a = r() * Math.PI * 2
     const d = FENCE_R + 2.2 + r() * 13
@@ -236,7 +244,8 @@ function buildMeadow() {
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2 + r() * 0.2
     const d = 42 + r() * 8
-    M.add(SPH, i % 2 ? '#7ab95e' : '#86c266', [Math.sin(a) * d, -2, Math.cos(a) * d], [0, a, 0], [10 + r() * 6, 6 + r() * 4, 7])
+    if (nearTrail(Math.sin(a) * d, Math.cos(a) * d, 15)) continue
+    M.add(SPH, i % 2 ? '#a55aa8' : '#c46a9a', [Math.sin(a) * d, -2, Math.cos(a) * d], [0, a, 0], [10 + r() * 6, 6 + r() * 4, 7])
   }
   // low tan cliffs with green caps
   for (let i = 0; i < 26; i++) {
@@ -246,8 +255,9 @@ function buildMeadow() {
     const w = 7 + r() * 3
     const x = Math.sin(a) * d
     const z = Math.cos(a) * d
-    M.add(new THREE.CylinderGeometry(w, w * 1.12, h, 7), i % 2 ? PALETTE.rock : '#cfae7e', [x, h / 2 - 0.5, z], [0, r() * 3, 0])
-    M.add(new THREE.CylinderGeometry(w * 1.02, w, 1.1, 7), '#7cbf5a', [x, h, z], [0, r() * 3, 0])
+    if (nearTrail(x, z, w + 6)) continue
+    M.add(new THREE.CylinderGeometry(w, w * 1.12, h, 7), i % 2 ? '#8a5bb8' : '#7347a3', [x, h / 2 - 0.5, z], [0, r() * 3, 0])
+    M.add(new THREE.CylinderGeometry(w * 1.02, w, 1.1, 7), '#b3a43a', [x, h, z], [0, r() * 3, 0])
   }
 
   // ---------- landmarks ----------
@@ -387,7 +397,7 @@ function buildGrass() {
   stem.add(cylGeo(4), null, [0, 0.16, 0], [0, 0, 0], [0.018, 0.34, 0.018])
   const stemGeo = stem.build()!
 
-  const ok = (x: number, z: number) => dirt(x, z) === 0 && OBSTACLES.every((o) => Math.hypot(x - o.x, z - o.z) > o.r * 0.8) && Math.hypot(x, z) > NEST_R + 0.4 && Math.abs(Math.hypot(x, z) - FENCE_R) > 0.3
+  const ok = (x: number, z: number) => dirt(x, z) === 0 && OBSTACLES.every((o) => Math.hypot(x - o.x, z - o.z) > o.r * 0.8) && Math.hypot(x, z) > NEST_R + 0.4 && Math.abs(Math.hypot(x, z) - FENCE_R) > 0.3 && trailNearest(x, z).d > TRAIL_W + 0.9
   const m = new THREE.Matrix4()
   const q = new THREE.Quaternion()
   const e = new THREE.Euler()
@@ -404,13 +414,13 @@ function buildGrass() {
     const s = 0.5 + r() * 0.45
     m.compose(new THREE.Vector3(x, 0, z), q.setFromEuler(e.set(0, r() * 6, 0)), new THREE.Vector3(s, s * (0.7 + r() * 0.5), s))
     grass.setMatrixAt(n, m)
-    grass.setColorAt(n, c.set(r() > 0.5 ? '#6fae55' : r() > 0.5 ? '#7cbf5a' : '#9bd078'))
+    grass.setColorAt(n, c.set(r() > 0.5 ? '#a9a634' : r() > 0.5 ? '#c7b83f' : '#8f9a2e'))
     n++
   }
   grass.count = n
   const T = 420
   const tulips = new THREE.InstancedMesh(tulipGeo, toonMat({ hole: false }), T)
-  const stems = new THREE.InstancedMesh(stemGeo, toonMat({ color: '#4f9a4a', hole: false }), T)
+  const stems = new THREE.InstancedMesh(stemGeo, toonMat({ color: '#7d8a2a', hole: false }), T)
   const cols = [PALETTE.tomato, PALETTE.sun, '#a46fd6', '#ffffff', PALETTE.pink]
   n = 0
   for (let k = 0; k < T * 4 && n < T; k++) {
@@ -455,7 +465,7 @@ function Meadow() {
     return g
   }, [])
   const groundMat = useMemo(() => toonMat({ map: makeGround().tex, hole: false }), [])
-  const farMat = useMemo(() => toonMat({ color: '#8cc66b', hole: false }), [])
+  const farMat = useMemo(() => toonMat({ color: '#b3a43a', hole: false }), [])
   useEffect(
     () => () =>
       group.traverse((c) => {
