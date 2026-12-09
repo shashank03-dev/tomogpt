@@ -4,7 +4,7 @@ A robot pet you feed with real junk you show it on camera. What you feed it beco
 
 **Problem statement:** PS3, TomoGPTchi: a full-stack AI robot pet (Build Your Web, RoboFiesta 2026).
 
-- **Live app:** https://tomopals.vercel.app (the old https://tomogpt.vercel.app still works)
+- **Live app:** https://tomopals.vercel.app
 - **API (backend):** https://kabaadi-bot.onrender.com (health check: `/api/health`)
 - **Demo login:** username `demo`, password `tomopals123` (or press "Try the demo bot" on the login screen)
 
