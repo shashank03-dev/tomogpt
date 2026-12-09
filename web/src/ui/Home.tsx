@@ -43,6 +43,25 @@ const PICKUP: Record<PickupKind, { stat: 'belly' | 'battery' | 'mood'; label: st
 const TRAVEL_TIMEOUT_MS = 9000
 const EVENT_GAP_MS = 4000
 
+type Need = 'belly' | 'battery' | 'mood'
+const NEEDS: { stat: Need; low: number; lowWord: string; emptyWord: string; fix: string; lowEvent: (n: number) => string; emptyEvent: string }[] = [
+  {
+    stat: 'belly', low: 25, lowWord: 'hungry', emptyWord: 'starving', fix: 'Feed it at the Snack heap',
+    lowEvent: (n) => `Your belly just dropped to ${n}/100. You are hungry: ask your owner for food in a few words.`,
+    emptyEvent: 'Your belly is empty (0/100). You can barely roll and cannot boost or jump. Beg your owner for food, short and dramatic.',
+  },
+  {
+    stat: 'battery', low: 20, lowWord: 'low on power', emptyWord: 'out of power', fix: 'Charge it at the Charging dock',
+    lowEvent: (n) => `Your battery just dropped to ${n}/100. No more boosting. Tell your owner you need a charge, sleepily.`,
+    emptyEvent: 'Your battery is flat (0/100). You can barely roll. Ask your owner to take you to the charging dock, very sleepily.',
+  },
+  {
+    stat: 'mood', low: 25, lowWord: 'lonely', emptyWord: 'sulking', fix: 'Play with it at the Play pad',
+    lowEvent: (n) => `Your mood just dropped to ${n}/100. You feel lonely: ask your owner to play with you.`,
+    emptyEvent: 'Your mood is at 0/100. You are sulking. Tell your owner you feel ignored.',
+  },
+]
+
 function age(hours: number) {
   if (hours < 1) return '<1h'
   if (hours < 48) return `${Math.floor(hours)}h`
@@ -266,6 +285,43 @@ export default function Home({
     [setPet, toast, sendEvent],
   )
 
+  // Driving burns belly and battery (reported by the world every few seconds).
+  const onExert = useCallback(
+    async (e: { distance: number; boost: number; jumps: number }) => {
+      try {
+        setPet((await api.exert(e)).pet)
+      } catch {
+        // a dropped report only means a little less drain; nothing to show
+      }
+    },
+    [setPet],
+  )
+
+  // When a need gets low, the bot asks for help: out loud while live, as a hint otherwise.
+  const needLevel = useRef<Record<Need, number>>({ belly: 0, battery: 0, mood: 0 })
+  useEffect(() => {
+    // Wait until the world is showing, so the first hint doesn't land on the opening island.
+    if (!pet || pet.stage === 'egg' || intro !== 'done') return
+    const worse: { need: (typeof NEEDS)[number]; empty: boolean; n: number }[] = []
+    for (const need of NEEDS) {
+      const v = pet.stats[need.stat]
+      const level = v <= 0 ? 2 : v < need.low ? 1 : 0
+      if (level > needLevel.current[need.stat]) worse.push({ need, empty: level === 2, n: Math.round(v) })
+      needLevel.current[need.stat] = level
+    }
+    if (!worse.length) return
+    const l = liveRef.current
+    if (l.status === 'live') {
+      lastEvent.current = Date.now()
+      for (const w of worse) l.sendEvent(w.empty ? w.need.emptyEvent : w.need.lowEvent(w.n))
+    } else if (worse.length === 1) {
+      const [w] = worse
+      toast({ tone: 'info', title: `${pet.name} is ${w.empty ? w.need.emptyWord : w.need.lowWord}`, detail: w.need.fix })
+    } else {
+      toast({ tone: 'info', title: `${pet.name} needs you`, detail: worse.map((w) => (w.empty ? w.need.emptyWord : w.need.lowWord)).join(', ').replace(/^./, (c) => c.toUpperCase()) })
+    }
+  }, [pet, intro, toast])
+
   const shake = useShake(() => void runCare('play'), !!pet && pet.stage !== 'egg')
 
   const closeSheet = useCallback(() => setSheet(null), [])
@@ -298,6 +354,7 @@ export default function Home({
           onZoneChange={onZoneChange}
           onInteract={onInteract}
           onPickup={(k: PickupKind) => void onPickup(k)}
+          onExert={(e) => void onExert(e)}
           onPoke={() => setEmote({ kind: 'jump', at: Date.now() })}
           controlsEnabled={controlsEnabled}
           intro={intro}

@@ -5,7 +5,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { SPECIES, type CareAction, type PickupKind, type Species } from '../shared/types.ts'
 import { checkCredentials, createUser, endSession, rateLimit, requireUser, startSession, verifyUser, type AuthEnv } from './auth.ts'
-import { care, hatch, leaderboard, setAbout, petForUser, PetError, scavenge, timeskip, viewOf } from './pet/store.ts'
+import { care, exert, hatch, leaderboard, setAbout, petForUser, PetError, scavenge, timeskip, viewOf } from './pet/store.ts'
 import { chatWithPet, safeErr } from './ai/chat.ts'
 import { issueTicket } from './ai/live.ts'
 
@@ -119,6 +119,19 @@ export function buildApp() {
       return c.json({ error: 'Slow down.' }, 429)
     }
     return c.json({ pet: await scavenge(user.id, kind) })
+  })
+
+  app.post('/api/pet/exert', async (c) => {
+    const user = c.get('user')
+    const b = await body(c)
+    const num = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(v, max) : NaN)
+    // The client reports every few seconds; caps keep one report to what a few seconds of driving can cover.
+    const distance = num(b?.distance, 60)
+    const boost = Math.min(num(b?.boost, 60), distance)
+    const jumps = Math.floor(num(b?.jumps, 10))
+    if ([distance, boost, jumps].some(Number.isNaN)) return c.json({ error: 'distance, boost and jumps must be numbers of 0 or more.' }, 400)
+    if (!rateLimit('exert:' + user.id, 1, 1500)) return c.json({ error: 'Slow down.' }, 429)
+    return c.json({ pet: await exert(user.id, { distance, boost, jumps }) })
   })
 
   app.post('/api/pet/timeskip', async (c) => {

@@ -14,17 +14,18 @@ import {
 } from '../../shared/types.ts'
 
 const HOUR = 3_600_000
-const STEP_MIN = 15
+const STEP_MIN = 5
 
-// Points lost per hour. Mood drops faster while the bot is hungry or flat.
-export const DECAY = { belly: 8, battery: 5, mood: 4, moodWhenNeglected: 6 }
+// Points lost per hour, on game time rather than real life: a full belly lasts a few hours, and moving
+// around the world burns it much faster (see applyExert). Mood drops faster while hungry or flat.
+export const DECAY = { belly: 30, battery: 24, mood: 12, moodWhenNeglected: 18 }
 
 export const clamp = (n: number) => Math.max(0, Math.min(100, n))
 const round1 = (n: number) => Math.round(n * 10) / 10
 
 export function decay(stats: Stats, elapsedMs: number): Stats {
   if (!(elapsedMs > 0)) return { ...stats }
-  // Step in 15 minute slices so neglect speeds mood loss at the right moment. Cap at 30 days.
+  // Step in 5 minute slices so neglect speeds mood loss at the right moment. Cap at 30 days.
   const steps = Math.min(Math.floor(elapsedMs / (STEP_MIN * 60_000)), 30 * 24 * (60 / STEP_MIN))
   const restMs = elapsedMs - steps * STEP_MIN * 60_000
   let { belly, battery, mood } = stats
@@ -83,6 +84,18 @@ export function applyPickup(s: Stats, kind: PickupKind): Stats {
     belly: clamp(s.belly + (e.belly ?? 0)),
     battery: clamp(s.battery + (e.battery ?? 0)),
     mood: clamp(s.mood + (e.mood ?? 0)),
+  }
+}
+
+/** Driving, boosting and jumping burn belly and battery, like stamina in an open-world game. */
+export const EXERT = { bellyPerUnit: 0.04, batteryPerUnit: 0.05, boostBelly: 0.03, boostBattery: 0.06, jumpBelly: 0.3, jumpBattery: 0.5 }
+export interface Exertion { distance: number; boost: number; jumps: number }
+
+export function applyExert(s: Stats, e: Exertion): Stats {
+  return {
+    belly: round1(clamp(s.belly - e.distance * EXERT.bellyPerUnit - e.boost * EXERT.boostBelly - e.jumps * EXERT.jumpBelly)),
+    battery: round1(clamp(s.battery - e.distance * EXERT.batteryPerUnit - e.boost * EXERT.boostBattery - e.jumps * EXERT.jumpBattery)),
+    mood: s.mood,
   }
 }
 

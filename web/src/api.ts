@@ -72,6 +72,8 @@ export const api = {
     request<{ pet: PetView }>('POST', '/api/pet/timeskip', { hours }, { authed: true }),
   scavenge: (kind: PickupKind) =>
     request<{ pet: PetView }>('POST', '/api/pet/scavenge', { kind }, { authed: true }),
+  exert: (e: { distance: number; boost: number; jumps: number }) =>
+    request<{ pet: PetView }>('POST', '/api/pet/exert', e, { authed: true }),
   chat: (message: string) =>
     request<{ reply: string; pet: PetView }>('POST', '/api/chat', { message }, { authed: true }),
   leaderboard: () => request<{ rows: LeaderboardRow[] }>('GET', '/api/leaderboard'),

@@ -32,6 +32,11 @@ const GRAVITY = 22
 /** While this high in a jump, the bot clears obstacles at most this wide (bushes, signpost, junk). */
 const HOP_H = 0.7
 const HOP_R = 1.2
+/** Out of food or power: the bot crawls and can't boost or jump until you feed or charge it. */
+const WEAK_V = MAX_V * 0.45
+/** Below this battery, boost is off. */
+const BOOST_MIN_BATTERY = 15
+const EXERT_EVERY = 3
 
 const GENERIC: PetView = {
   id: 0, name: BRAND, owner: '', species: 'sprocket', stage: 'bot', expression: 'happy', stats: { belly: 80, battery: 80, mood: 80 }, parts: [],
@@ -69,6 +74,8 @@ interface Sim {
   air: number
   vy: number
   wantJump: boolean
+  /** Movement not yet reported through onExert. */
+  exert: { distance: number; boost: number; jumps: number; t: number }
   /** Feeding cut-scene in progress. */
   feast: FeastRun | null
 }
@@ -161,6 +168,7 @@ interface Cbs {
   onPoke?: () => void
   onPickup?: (k: PickupKind) => void
   onIntroDone?: () => void
+  onExert?: (e: { distance: number; boost: number; jumps: number }) => void
 }
 
 interface Shared {
@@ -212,7 +220,11 @@ function Bot({ sh }: { sh: Shared }) {
       if (ft >= FEAST.end) feastStep(sh, true)
       else if (ft >= FEAST.eat) feastStep(sh, false)
     }
-    const maxV = s.boost ? BOOST_V : MAX_V
+    const stats = sh.inputs.current.pet?.stats
+    const weak = !!stats && (stats.belly <= 0 || stats.battery <= 0)
+    const canBoost = !weak && (!stats || stats.battery >= BOOST_MIN_BATTERY)
+    const boosting = s.boost && canBoost
+    const maxV = weak ? WEAK_V : boosting ? BOOST_V : MAX_V
     let want = 0
 
     if (!st.hatched) {
@@ -291,6 +303,18 @@ function Bot({ sh }: { sh: Shared }) {
     s.x += Math.sin(s.heading) * s.speed * dt
     s.z += Math.cos(s.heading) * s.speed * dt
     if (collide(s)) s.speed *= 0.92
+    // stamina: report how far the bot went every few seconds
+    if (drive && !s.feast) {
+      const moved = Math.abs(s.speed) * dt
+      s.exert.distance += moved
+      if (boosting && Math.abs(s.speed) > MAX_V) s.exert.boost += moved
+      s.exert.t += dt
+      if (s.exert.t >= EXERT_EVERY) {
+        const { distance, boost, jumps } = s.exert
+        if (distance > 0.5 || jumps > 0) cb.onExert?.({ distance: Math.round(distance * 10) / 10, boost: Math.round(boost * 10) / 10, jumps })
+        s.exert = { distance: 0, boost: 0, jumps: 0, t: 0 }
+      }
+    }
 
     // zone detection
     if (drive) {
@@ -339,7 +363,8 @@ function Bot({ sh }: { sh: Shared }) {
     // jump: one hop at a time, no double jump
     if (s.wantJump) {
       s.wantJump = false
-      if (ok && s.air === 0) {
+      if (ok && s.air === 0 && !weak) {
+        s.exert.jumps++
         s.vy = st.rm ? JUMP_V * 0.8 : JUMP_V
         s.air = 1e-4
         sh.inputs.current.jump = performance.now() / 1000
@@ -945,7 +970,7 @@ const CSS = `
 
 export default function World(props: WorldProps) {
   const {
-    mode, pet, emote, levelRef, listening = false, leaderboard, videoEl, travel, onArrive, onZoneChange, onInteract, onPoke, onPickup,
+    mode, pet, emote, levelRef, listening = false, leaderboard, videoEl, travel, onArrive, onZoneChange, onInteract, onPoke, onPickup, onExert,
     controlsEnabled = true, className, intro = 'done', onIntroDone, onAssetsReady, feast,
   } = props
   const rm = useMedia('(prefers-reduced-motion: reduce)')
@@ -981,7 +1006,7 @@ export default function World(props: WorldProps) {
   inputs.current.reducedMotion = rm
 
   const cbs = useRef<Cbs>({})
-  cbs.current = { onArrive, onZoneChange, onInteract, onPoke, onPickup, onIntroDone }
+  cbs.current = { onArrive, onZoneChange, onInteract, onPoke, onPickup, onExert, onIntroDone }
   const introDone = intro === 'done'
   const controls = controlsEnabled && introDone
   const state = useRef({ mode, hatched, controls, rm, egg: !!shown && !hatched, intro })
@@ -991,7 +1016,7 @@ export default function World(props: WorldProps) {
     const sim: Sim = {
       x: 0, z: 0, y: 0, heading: Math.PI, speed: 0, turnVel: 0, accel: 0, nod: 0, keys: new Set(), boost: false,
       joy: { active: false, x: 0, y: 0, refYaw: 0 }, target: null, settle: null, zone: null, camYaw: Math.PI, userYaw: 0, userPitch: 0,
-      zoom: 1, lastOrbit: -10, hatchAt: -10, marker: null, everMoved: false, idle: 1, swoopAt: -1, air: 0, vy: 0, wantJump: false, feast: null,
+      zoom: 1, lastOrbit: -10, hatchAt: -10, marker: null, everMoved: false, idle: 1, swoopAt: -1, air: 0, vy: 0, wantJump: false, exert: { distance: 0, boost: 0, jumps: 0, t: 0 }, feast: null,
     }
     return { sim, inputs, cbs, state, setZone, fx: new ParticlePool(new THREE.IcosahedronGeometry(1, 0), 160), feastEmote }
   }, [])

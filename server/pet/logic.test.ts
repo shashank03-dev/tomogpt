@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyCare, applyMeal, decay, expressionFor, normalizeMeal, partsFrom, personalityFor, stageFor } from './logic.ts'
+import { applyCare, applyExert, applyMeal, decay, expressionFor, normalizeMeal, partsFrom, personalityFor, stageFor } from './logic.ts'
 
 const H = 3_600_000
 const full = { belly: 100, battery: 100, mood: 100 }
@@ -12,23 +12,36 @@ describe('decay', () => {
   })
 
   it('drops each stat at its hourly rate while cared for', () => {
-    expect(decay(full, 1 * H)).toEqual({ belly: 92, battery: 95, mood: 96 })
+    expect(decay(full, 1 * H)).toEqual({ belly: 70, battery: 76, mood: 88 })
   })
 
   it('handles time that is not a whole number of steps', () => {
     const d = decay(full, 1.1 * H)
-    expect(d.belly).toBeCloseTo(91.2, 1)
+    expect(d.belly).toBeCloseTo(67, 1)
   })
 
   it('drops mood faster once the bot is hungry', () => {
-    const fed = decay({ belly: 100, battery: 100, mood: 80 }, 4 * H)
-    const hungry = decay({ belly: 10, battery: 100, mood: 80 }, 4 * H)
-    expect(hungry.mood).toBeLessThan(fed.mood)
-    expect(hungry.mood).toBeCloseTo(80 - 10 * 4, 0)
+    const fed = decay({ belly: 100, battery: 100, mood: 80 }, 1 * H)
+    const hungry = decay({ belly: 10, battery: 100, mood: 80 }, 1 * H)
+    expect(fed.mood).toBeCloseTo(80 - 12, 0)
+    expect(hungry.mood).toBeCloseTo(80 - 30, 0)
   })
 
   it('never goes below 0, even after a very long time away', () => {
     expect(decay(full, 365 * 24 * H)).toEqual({ belly: 0, battery: 0, mood: 0 })
+  })
+})
+
+describe('applyExert', () => {
+  it('burns belly and battery for distance, boost and jumps, not mood', () => {
+    expect(applyExert(full, { distance: 100, boost: 0, jumps: 0 })).toEqual({ belly: 96, battery: 95, mood: 100 })
+    expect(applyExert(full, { distance: 100, boost: 100, jumps: 2 })).toEqual({ belly: 92.4, battery: 88, mood: 100 })
+  })
+  it('does nothing when the bot did not move', () => {
+    expect(applyExert(full, { distance: 0, boost: 0, jumps: 0 })).toEqual(full)
+  })
+  it('never goes below 0', () => {
+    expect(applyExert({ belly: 1, battery: 1, mood: 50 }, { distance: 60, boost: 60, jumps: 10 })).toEqual({ belly: 0, battery: 0, mood: 50 })
   })
 })
 

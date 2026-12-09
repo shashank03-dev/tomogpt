@@ -22,7 +22,7 @@ Use a desktop browser with a mic and a webcam. Tested in Chrome.
 2. **Hatch and talk.** Name your egg and it hatches. The app asks for mic and camera, and the bot starts a voice chat on the island.
 3. **It gets to know you.** The bot asks you one question at a time (your name, what you do, what you love, how your day is going) and saves what it learns. That carries into every later voice and typed chat, across sessions. In typed chat it opens with the question itself.
 4. **Enter the world.** Click to start and the camera swoops down into an open world at dusk. Drive with **WASD** or the arrow keys, **Shift** to boost, **Space** to jump, or click the ground to drive there.
-5. **Care for it.** Drive to a place and press **E**:
+5. **Keep it fed.** Stats run on game time, not real life: a full belly lasts a few hours, and driving, boosting and jumping burn belly and battery much faster. Below 15 battery boost turns off, and when belly or battery hits 0 the bot crawls and can't boost or jump. It asks you for food or a charge out loud when it runs low. Drive to a place and press **E**:
 
 | Place | What it does |
 |---|---|

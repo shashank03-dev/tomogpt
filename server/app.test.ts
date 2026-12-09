@@ -67,8 +67,10 @@ describe.skipIf(!hasDb)('API against the real database', async () => {
 
     expect((await call('POST', '/api/pet/timeskip', { hours: 0 })).status).toBe(400)
     const later = await call('POST', '/api/pet/timeskip', { hours: 10 })
+    // Game-time rates: 10 hours away empties both belly and battery, and flat battery shows first.
     expect(later.json.pet.stats.belly).toBe(0)
-    expect(later.json.pet.expression).toBe('hungry')
+    expect(later.json.pet.stats.battery).toBe(0)
+    expect(later.json.pet.expression).toBe('tired')
 
     // State is restored from the database on the next read.
     const again = await call('GET', '/api/pet')
@@ -84,6 +86,20 @@ describe.skipIf(!hasDb)('API against the real database', async () => {
     expect(results.map((r) => r.status).sort()).toEqual([200, 429])
     const picked = results.find((r) => r.status === 200)!
     expect(picked.json.pet.stats.belly).toBeGreaterThan(5)
+
+    // Driving burns belly and battery. Bad input is refused, one report is capped, and spam is rate limited.
+    await call('POST', '/api/pet/care', { action: 'charge' })
+    expect((await call('POST', '/api/pet/exert', { distance: -1, boost: 0, jumps: 0 })).status).toBe(400)
+    expect((await call('POST', '/api/pet/exert', { distance: 'far', boost: 0, jumps: 0 })).status).toBe(400)
+    expect((await call('POST', '/api/pet/exert', {})).status).toBe(400)
+    const before = (await call('GET', '/api/pet')).json.pet.stats
+    const huge = { distance: 1e9, boost: 1e9, jumps: 1e9 }
+    const runs = await Promise.all([call('POST', '/api/pet/exert', huge), call('POST', '/api/pet/exert', huge)])
+    expect(runs.map((r) => r.status).sort()).toEqual([200, 429])
+    const ran = runs.find((r) => r.status === 200)!
+    // capped at 60 units, 60 boosted, 10 jumps: battery drops by about 60*0.05 + 60*0.06 + 10*0.5 = 11.6
+    expect(before.battery - ran.json.pet.stats.battery).toBeGreaterThan(11)
+    expect(before.battery - ran.json.pet.stats.battery).toBeLessThan(12.5)
 
     // Live tickets are only handed out to a logged-in user.
     const ticket = await call('POST', '/api/live/ticket')

@@ -1,7 +1,7 @@
 import type postgres from 'postgres'
 import { sql } from '../db/client.ts'
 import type { CareAction, Category, Emote, LeaderboardRow, Meal, PetView, PickupKind, Species, Stats } from '../../shared/types.ts'
-import { applyCare, applyMeal, applyPickup, decay, expressionFor, partsFrom, personalityFor, stageFor } from './logic.ts'
+import { applyCare, applyExert, applyMeal, applyPickup, decay, type Exertion, expressionFor, partsFrom, personalityFor, stageFor } from './logic.ts'
 
 export interface PetRow {
   id: number
@@ -171,6 +171,18 @@ export async function scavenge(userId: number, kind: PickupKind): Promise<PetVie
     if (!p.hatched_at) throw new PetError(409, 'Hatch your egg first')
     await saveStats(tx, p.id, applyPickup(currentStats(p), kind))
     await tx`insert into care_events (pet_id, action) values (${p.id}, ${'scavenge'})`
+    const fresh = (await petForUser(userId, tx))!
+    return viewOf(fresh, tx)
+  })
+}
+
+/** Drains belly and battery for how far the bot drove, boosted and jumped. */
+export async function exert(userId: number, e: Exertion): Promise<PetView> {
+  return sql.begin(async (tx) => {
+    const p = await petForUser(userId, tx, true)
+    if (!p) throw new PetError(404, 'No pet found')
+    if (!p.hatched_at) throw new PetError(409, 'Hatch your egg first')
+    await saveStats(tx, p.id, applyExert(currentStats(p), e))
     const fresh = (await petForUser(userId, tx))!
     return viewOf(fresh, tx)
   })

@@ -37,6 +37,8 @@ export interface WorldProps {
   onPoke?: () => void
   /** The bot drove over a glowing scrap pickup (the World spawns and respawns them itself). */
   onPickup?: (kind: PickupKind) => void
+  /** Every few seconds while the bot moves: world units driven, of which boosted, and jumps. Drains belly and battery. */
+  onExert?: (e: { distance: number; boost: number; jumps: number }) => void
   /** Turn off keyboard driving while the user types in an overlay input. */
   controlsEnabled?: boolean
   /**
