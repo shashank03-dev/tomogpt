@@ -417,3 +417,94 @@ button,
 .field:focus-visible {
   outline: none;
 }
+
+/* Logged-out sign-in drawn into the island scene: hand-lettered white, no box, like the "click to start" label. */
+.island-auth {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  padding: 0;
+  color: #fff;
+}
+.island-auth [role='tablist'] {
+  display: flex;
+  gap: 20px;
+  background: transparent;
+  padding: 0;
+}
+.island-auth [role='tab'] {
+  min-height: 0;
+  padding: 0 0 2px;
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgb(255 255 255 / 0.45);
+  transition: color 150ms ease;
+}
+.island-auth [role='tab']:hover {
+  color: rgb(255 255 255 / 0.8);
+}
+.island-auth [role='tab'][aria-selected='true'] {
+  color: #fff;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 7px;
+}
+.island-auth label {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgb(255 255 255 / 0.8);
+}
+.island-auth .field {
+  min-height: 42px;
+  padding: 4px 2px;
+  border: 0;
+  border-bottom: 2px solid rgb(255 255 255 / 0.55);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #fff;
+  font-size: 17px;
+}
+.island-auth .field::placeholder {
+  color: rgb(255 255 255 / 0.32);
+}
+.island-auth .field:focus,
+.island-auth .field:focus-visible {
+  outline: none;
+  border-bottom-color: #ffb27a;
+  box-shadow: 0 2px 0 0 #ffb27a;
+}
+.island-auth .text-dim {
+  color: rgb(255 255 255 / 0.5);
+}
+.island-auth button[type='submit'] {
+  min-height: 52px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  transition: background-color 160ms ease, color 160ms ease, transform 120ms ease;
+}
+.island-auth button[type='submit']:hover:not(:disabled) {
+  background: #fff;
+  color: #1c1030;
+}
+.island-auth button[type='submit']:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.island-auth button[type='submit']:focus-visible {
+  outline: 2px solid #ffb27a;
+  outline-offset: 3px;
+}

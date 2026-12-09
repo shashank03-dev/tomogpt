@@ -2,57 +2,29 @@ import { useId, useState, type FormEvent } from 'react'
 import { api, ApiError, passwordError, usernameError, type User } from '../api'
 import { BRAND } from '../brand'
 
-const STEPS = [
-  { n: '01', title: 'Hatch your bot', body: 'Crack open a scrap egg, name it, and tell it a bit about you.' },
-  { n: '02', title: 'Feed it real junk on camera', body: 'Go live, hold up a biscuit or a spoon, ask if it wants to eat.' },
-  { n: '03', title: 'It becomes what it eats', body: 'Every meal grows a part in that thing’s color and shapes its personality.' },
-]
-
-const ARROW = (
-  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-    <path d="M2 8h11M9 3.5L13.5 8 9 12.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-)
-
-/** Overlay for the logged-out world: story card top-left, auth panel right, demo pill bottom-center. */
+/** Logged-out overlay: the bot's island fills the screen; a small sign-in sits beside it, nothing else. */
 export default function Landing({ onAuthed }: { onAuthed: (u: User) => void }) {
   return (
-    <div className="scroll-thin fixed inset-0 z-10 overflow-y-auto md:pointer-events-none md:overflow-visible">
-      <div className="flex min-h-full flex-col gap-4 p-4 md:block md:p-0" style={{ paddingTop: 'max(16px, env(safe-area-inset-top))' }}>
-        <section aria-labelledby="hero-h" className="panel pointer-events-auto p-5 md:absolute md:top-4 md:left-4 md:w-[440px] md:p-6">
-          <p className="eyebrow">{BRAND} · RoboFiesta</p>
-          <h1 id="hero-h" className="font-display mt-1 text-[44px] leading-[0.95] text-balance md:text-[52px]">
-            Enter an open world to explore with your bot
-          </h1>
-          <p className="mt-3 text-[16px] text-muted">Drive it around at dusk, talk to it out loud, and feed it real junk on camera. It becomes what it eats.</p>
-          <ol className="mt-4 flex flex-col gap-2.5 border-t border-line pt-4">
-            {STEPS.map((s) => (
-              <Step key={s.n} {...s} />
-            ))}
-          </ol>
-        </section>
-
-        <a
-          href="#/leaderboard"
-          className="btn btn-ghost pointer-events-auto self-end !min-h-11 !px-4 text-[14px] md:absolute md:top-4 md:right-4"
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M4 2h8v3a4 4 0 01-8 0zM6 12h4M8 9v3M4 3H2v1a2 2 0 002 2M12 3h2v1a2 2 0 01-2 2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          Leaderboard
-        </a>
-
-        <div className="pointer-events-auto md:absolute md:top-[76px] md:right-4 md:w-[380px]">
-          <AuthCard onAuthed={onAuthed} />
-        </div>
-
-        <DemoCta onAuthed={onAuthed} />
+    <div className="pointer-events-none fixed inset-0 z-10">
+      <p className="font-display absolute top-5 left-6 text-[30px] leading-none text-ink">{BRAND}</p>
+      <a href="#/leaderboard" className="font-display pointer-events-auto absolute top-5 right-6 text-[26px] leading-none text-white/75 underline decoration-white/30 underline-offset-4 transition-colors hover:text-white hover:decoration-white">
+        Leaderboard
+      </a>
+      <div className="pointer-events-auto absolute top-1/2 right-[clamp(16px,10vw,180px)] w-[min(280px,calc(100vw-32px))] -translate-y-1/2 isolate max-md:top-auto max-md:right-4 max-md:bottom-4 max-md:translate-y-0">
+        <div aria-hidden="true" className="absolute -inset-16 -z-10" style={{ background: 'radial-gradient(closest-side, rgb(10 5 22 / 0.88), rgb(10 5 22 / 0))' }} />
+        {/* hand-drawn arrow pointing back at the island, like the start label */}
+        <svg width="92" height="56" viewBox="0 0 92 56" aria-hidden="true" className="absolute top-10 -left-24 max-md:hidden">
+          <path d="M88 10C62 2 30 8 12 40" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" />
+          <path d="M6 28l5 14 13-6" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <AuthCard onAuthed={onAuthed} />
+        <DemoLink onAuthed={onAuthed} />
       </div>
     </div>
   )
 }
 
-function DemoCta({ onAuthed }: { onAuthed: (u: User) => void }) {
+function DemoLink({ onAuthed }: { onAuthed: (u: User) => void }) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   async function demo() {
@@ -67,34 +39,16 @@ function DemoCta({ onAuthed }: { onAuthed: (u: User) => void }) {
     }
   }
   return (
-    <div className="flex flex-col items-center gap-3 py-2 md:absolute md:inset-x-0 md:bottom-6 md:py-0">
-      <button type="button" className="btn btn-primary pointer-events-auto !min-h-14 !px-8 text-[18px]" onClick={demo} disabled={pending} aria-busy={pending}>
-        {pending && <span className="spinner spinner-on-dark" aria-hidden="true" />}
-        Try the demo bot {ARROW}
+    <div className="mt-3 text-center">
+      <button type="button" className="font-display text-[24px] text-white/75 underline decoration-white/30 underline-offset-4 transition-colors hover:text-white hover:decoration-white" onClick={demo} disabled={pending} aria-busy={pending}>
+        {pending ? 'Opening the demo bot…' : 'or try the demo bot'}
       </button>
-      {error ? (
-        <p role="alert" className="hint-chip pointer-events-auto px-4 py-1.5 text-[14px] !text-danger">
+      {error && (
+        <p role="alert" className="mt-1 text-[13px] text-danger">
           {error}
         </p>
-      ) : (
-        <div className="flex flex-wrap justify-center gap-2">
-          <span className="hint-chip px-4 py-1.5 text-[14px]">No sign-up needed</span>
-          <span className="hint-chip px-4 py-1.5 text-[14px]">Logs in as the shared demo account</span>
-        </div>
       )}
     </div>
-  )
-}
-
-function Step({ n, title, body }: { n: string; title: string; body: string }) {
-  return (
-    <li className="flex gap-3">
-      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-orange text-[13px] font-extrabold text-on-accent tnum">{Number(n)}</span>
-      <div>
-        <p className="leading-snug font-extrabold">{title}</p>
-        <p className="text-[14px] leading-snug text-muted">{body}</p>
-      </div>
-    </li>
   )
 }
 
@@ -140,8 +94,7 @@ function AuthCard({ onAuthed }: { onAuthed: (u: User) => void }) {
   }
 
   return (
-    <section aria-label="Sign in" className="panel p-5 sm:p-6">
-      <p className="eyebrow mb-3">Get your egg</p>
+    <section aria-label="Sign in" className="island-auth">
       <div role="tablist" aria-label="Account" className="grid grid-cols-2 gap-1 rounded-full bg-panel-3 p-1">
         {(['signup', 'login'] as const).map((m) => (
           <button
@@ -231,7 +184,7 @@ function AuthCard({ onAuthed }: { onAuthed: (u: User) => void }) {
           {pending === 'form' ? (
             <span className="spinner spinner-on-dark" aria-hidden="true" />
           ) : null}
-          {mode === 'signup' ? 'Create account & get egg' : 'Log in'} {ARROW}
+          {mode === 'signup' ? 'Create account' : 'Log in'}
         </button>
       </form>
 

@@ -169,7 +169,7 @@ function Outside({
   return (
     <>
       <div className="fixed inset-0">
-        <World mode="landing" pet={null} emote={null} leaderboard={board.rows} className="size-full" />
+        <World mode="landing" pet={null} emote={null} leaderboard={board.rows} intro="waiting" className="size-full" />
       </div>
       {auth.kind === 'loading' && (
         <div className="fixed inset-x-0 bottom-10 z-10 flex justify-center">
