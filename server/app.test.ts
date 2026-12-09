@@ -44,8 +44,11 @@ describe.skipIf(!hasDb)('API against the real database', async () => {
     expect((await call('POST', '/api/pet/care', { action: 'snack' })).status).toBe(409)
     expect((await call('POST', '/api/pet/hatch', { name: '   ' })).status).toBe(400)
 
-    const hatched = await call('POST', '/api/pet/hatch', { name: 'Bolt' })
-    expect(hatched.json).toMatchObject({ emote: 'hatch', pet: { name: 'Bolt', stage: 'bitling' } })
+    expect((await call('POST', '/api/pet/hatch', { name: 'Bolt', species: 'dragon' })).status).toBe(400)
+    expect((await call('POST', '/api/pet/hatch', { name: 'Bolt', species: 5 })).status).toBe(400)
+    const hatched = await call('POST', '/api/pet/hatch', { name: 'Bolt', species: 'puff' })
+    expect(hatched.json).toMatchObject({ emote: 'hatch', pet: { name: 'Bolt', species: 'puff', stage: 'bitling' } })
+    expect((await call('GET', '/api/pet')).json).toMatchObject({ pet: { species: 'puff' } })
     expect((await call('POST', '/api/pet/hatch', { name: 'Again' })).status).toBe(409)
 
     const charged = await call('POST', '/api/pet/care', { action: 'charge' })
@@ -62,11 +65,29 @@ describe.skipIf(!hasDb)('API against the real database', async () => {
     const again = await call('GET', '/api/pet')
     expect(again.json.pet.stats.belly).toBeLessThan(1)
 
+    // Scrap pickups: bad kinds are refused, a second pickup straight away is rate limited.
+    expect((await call('POST', '/api/pet/scavenge', { kind: 'diamond' })).status).toBe(400)
+    // Both race; whichever lands first wins and the other is refused.
+    const results = await Promise.all([
+      call('POST', '/api/pet/scavenge', { kind: 'bolt' }),
+      call('POST', '/api/pet/scavenge', { kind: 'bolt' }),
+    ])
+    expect(results.map((r) => r.status).sort()).toEqual([200, 429])
+    const picked = results.find((r) => r.status === 200)!
+    expect(picked.json.pet.stats.belly).toBeGreaterThan(5)
+
+    // Live tickets are only handed out to a logged-in user.
+    const ticket = await call('POST', '/api/live/ticket')
+    expect(ticket.status).toBe(200)
+    expect(ticket.json.ticket).toMatch(/^[A-Za-z0-9_-]{20,}$/)
+
     const board = await call('GET', '/api/leaderboard')
     expect(Array.isArray(board.json.rows)).toBe(true)
+    for (const r of board.json.rows) expect(['sprocket', 'puff', 'pip']).toContain(r.species)
 
     await call('POST', '/api/auth/logout')
     expect((await call('GET', '/api/me')).status).toBe(401)
+    expect((await call('POST', '/api/live/ticket')).status).toBe(401)
     expect((await call('POST', '/api/auth/login', { username, password: 'wrongpass' })).status).toBe(401)
     expect((await call('POST', '/api/auth/login', { username, password: 'secret12' })).status).toBe(200)
   }, 60_000)

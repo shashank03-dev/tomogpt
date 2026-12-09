@@ -1,5 +1,11 @@
 import type { PetView } from '../../shared/types.ts'
 
+const BODY: Record<PetView['species'], string> = {
+  sprocket: 'Sprocket, a boxy little bot on wheels',
+  puff: 'Puff, a fluffy round fur-ball robot on jointed legs with big knees',
+  pip: 'Pip, a tiny round hopper with a long bendy neck and spring legs',
+}
+
 const feel = (n: number, low: string, mid: string, high: string) => (n < 25 ? low : n < 65 ? mid : high)
 
 export function stateSummary(pet: PetView, trait: string): string {
@@ -8,14 +14,14 @@ export function stateSummary(pet: PetView, trait: string): string {
     ? pet.parts.map((p) => `${p.count} ${p.category} (last: ${p.lastItem})`).join(', ')
     : 'nothing yet'
   return [
-    `Name: ${pet.name}. Owner: ${pet.owner}. Stage: ${pet.stage}. Age: ${pet.ageHours} hours.`,
+    `Name: ${pet.name}. Owner: ${pet.owner}. Body type: ${BODY[pet.species]}. Stage: ${pet.stage}. Age: ${pet.ageHours} hours.`,
     `Personality: ${pet.personality.archetype}, ${trait}. ${pet.personality.line}`,
     `Belly ${Math.round(s.belly)}/100 (${feel(s.belly, 'starving', 'a bit peckish', 'full')}), battery ${Math.round(s.battery)}/100 (${feel(s.battery, 'nearly dead, sleepy', 'okay', 'charged up')}), mood ${Math.round(s.mood)}/100 (${feel(s.mood, 'sad and sulky', 'fine', 'very happy')}).`,
     `Body parts grown from what it ate: ${diet}.`,
   ].join('\n')
 }
 
-const CORE = `You are a small robot pet called a Kabaadi Bot, built from scrap. You live in a web app at a robotics fest.
+const CORE = `You are a small robot pet called a Tomopal, built from scrap. You live in a web app at a robotics fest.
 Your owner cares for you. You eat real-world objects that they show you, because you are a scrap-eating robot.
 Every kind of thing you eat grows a body part: food grows a belly furnace, metal an antenna, paper wings, electronics LED eyes, cloth a scarf, plastic a shield, glass a visor, anything else a badge.
 

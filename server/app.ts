@@ -3,7 +3,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { getConnInfo } from '@hono/node-server/conninfo'
 import { readFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import type { CareAction, PickupKind } from '../shared/types.ts'
+import { SPECIES, type CareAction, type PickupKind, type Species } from '../shared/types.ts'
 import { checkCredentials, createUser, endSession, rateLimit, requireUser, startSession, verifyUser, type AuthEnv } from './auth.ts'
 import { care, hatch, leaderboard, petForUser, PetError, scavenge, timeskip, viewOf } from './pet/store.ts'
 import { chatWithPet, safeErr } from './ai/chat.ts'
@@ -89,7 +89,9 @@ export function buildApp() {
     const b = await body(c)
     const name = typeof b?.name === 'string' ? b.name.replace(/\s+/g, ' ').trim() : ''
     if (name.length < 1 || name.length > 16) return c.json({ error: 'Give it a name of 1 to 16 characters.' }, 400)
-    return c.json({ pet: await hatch(c.get('user').id, name), emote: 'hatch' })
+    const species = (b?.species ?? 'sprocket') as Species
+    if (!SPECIES.includes(species)) return c.json({ error: `Pick one of: ${SPECIES.join(', ')}.` }, 400)
+    return c.json({ pet: await hatch(c.get('user').id, name, species), emote: 'hatch' })
   })
 
   app.post('/api/pet/care', async (c) => {

@@ -17,6 +17,13 @@ export const SLOT_FOR: Record<Category, Slot> = {
 }
 
 export type Stage = 'egg' | 'bitling' | 'bot' | 'mech'
+
+// Body type, picked once at hatch. Each one looks and moves differently.
+//   sprocket: the classic boxy bot on wheels
+//   puff: fluffy round fur-ball on jointed bird-like legs with big knees
+//   pip: small round hopper with a long neck and spring legs
+export const SPECIES = ['sprocket', 'puff', 'pip'] as const
+export type Species = (typeof SPECIES)[number]
 export type Expression = 'happy' | 'neutral' | 'sad' | 'hungry' | 'tired'
 export type Emote = 'eat' | 'yuck' | 'dance' | 'spin' | 'jump' | 'charge' | 'play' | 'hatch'
 
@@ -53,6 +60,7 @@ export interface PetView {
   id: number
   name: string
   owner: string
+  species: Species
   stage: Stage
   stats: Stats
   expression: Expression
@@ -67,6 +75,7 @@ export interface LeaderboardRow {
   rank: number
   name: string
   owner: string
+  species: Species
   stage: Stage
   mood: number
   archetype: string

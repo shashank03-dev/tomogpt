@@ -1,12 +1,13 @@
 import type postgres from 'postgres'
 import { sql } from '../db/client.ts'
-import type { CareAction, Category, Emote, LeaderboardRow, Meal, PetView, PickupKind, Stats } from '../../shared/types.ts'
+import type { CareAction, Category, Emote, LeaderboardRow, Meal, PetView, PickupKind, Species, Stats } from '../../shared/types.ts'
 import { applyCare, applyMeal, applyPickup, decay, expressionFor, partsFrom, personalityFor, stageFor } from './logic.ts'
 
 export interface PetRow {
   id: number
   user_id: number
   name: string | null
+  species: Species
   belly: number
   battery: number
   mood: number
@@ -18,7 +19,7 @@ export interface PetRow {
 
 type Tx = typeof sql | postgres.TransactionSql
 
-const PET_COLS = sql`p.id, p.user_id, p.name, p.belly, p.battery, p.mood, p.stats_at, p.hatched_at, p.created_at, u.username as owner`
+const PET_COLS = sql`p.id, p.user_id, p.name, p.species, p.belly, p.battery, p.mood, p.stats_at, p.hatched_at, p.created_at, u.username as owner`
 
 export function currentStats(p: PetRow, now = Date.now()): Stats {
   const stored = { belly: p.belly, battery: p.battery, mood: p.mood }
@@ -71,6 +72,7 @@ export async function viewOf(p: PetRow, tx: Tx = sql, now = Date.now()): Promise
     id: p.id,
     name: p.name ?? 'Unnamed egg',
     owner: p.owner,
+    species: p.species,
     stage: stageFor(!!p.hatched_at, yum, careTotal),
     stats,
     expression: expressionFor(stats),
@@ -99,12 +101,12 @@ export class PetError extends Error {
   }
 }
 
-export async function hatch(userId: number, name: string): Promise<PetView> {
+export async function hatch(userId: number, name: string, species: Species = 'sprocket'): Promise<PetView> {
   return sql.begin(async (tx) => {
     const p = await petForUser(userId, tx, true)
     if (!p) throw new PetError(404, 'No pet found')
     if (p.hatched_at) throw new PetError(409, 'Already hatched')
-    await tx`update pets set name = ${name}, hatched_at = now(), stats_at = now(), belly = 70, battery = 70, mood = 75 where id = ${p.id}`
+    await tx`update pets set name = ${name}, species = ${species}, hatched_at = now(), stats_at = now(), belly = 70, battery = 70, mood = 75 where id = ${p.id}`
     const fresh = (await petForUser(userId, tx))!
     return viewOf(fresh, tx)
   })
@@ -192,6 +194,7 @@ export async function leaderboard(): Promise<LeaderboardRow[]> {
       return {
         name: p.name ?? 'Unnamed',
         owner: p.owner,
+        species: p.species,
         stage: stageFor(true, yum, careBy.get(p.id) ?? 0),
         mood: stats.mood,
         archetype: personalityFor(parts, stats, { snack: 0, charge: 0, play: 0 }).archetype,

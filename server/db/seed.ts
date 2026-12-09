@@ -1,14 +1,24 @@
 import { sql } from './client.ts'
+import bcrypt from 'bcryptjs'
 import { createUser } from '../auth.ts'
 
-export const DEMO = { username: 'demo', password: 'kabaadi123' }
+export const DEMO = { username: 'demo', password: 'tomopals123' }
 
 /** Creates the judges' demo account with a hatched bot that has already eaten a few things. Safe to run on every boot. */
 export async function seedDemo() {
   const user = await createUser(DEMO.username, DEMO.password)
-  if (!user) return // already exists
+  if (!user) {
+    // Already exists: keep the published demo password and body type current.
+    const [u] = await sql<{ id: number; password_hash: string }[]>`select id, password_hash from users where username = ${DEMO.username}`
+    if (u && !(await bcrypt.compare(DEMO.password, u.password_hash))) {
+      await sql`update users set password_hash = ${await bcrypt.hash(DEMO.password, 10)} where id = ${u.id}`
+      await sql`update pets set species = 'puff' where user_id = ${u.id}`
+      console.log('[seed] demo account updated')
+    }
+    return
+  }
   const [pet] = await sql<{ id: number }[]>`
-    update pets set name = 'Jugaad', hatched_at = now() - interval '26 hours', stats_at = now(),
+    update pets set name = 'Jugaad', species = 'puff', hatched_at = now() - interval '26 hours', stats_at = now(),
       belly = 46, battery = 58, mood = 72
     where user_id = ${user.id} returning id`
   const meals = [
