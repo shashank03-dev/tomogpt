@@ -218,6 +218,8 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
     hubs: useRef<THREE.Group>(null!),
     egg: useRef<THREE.Group>(null!),
     eggTop: useRef<THREE.Mesh>(null!),
+    eggCore: useRef<THREE.Mesh>(null!),
+    eggRivets: useRef<THREE.Group>(null!),
     shards: [useRef<THREE.Mesh>(null!), useRef<THREE.Mesh>(null!), useRef<THREE.Mesh>(null!)],
     rings: [useRef<THREE.Mesh>(null!), useRef<THREE.Mesh>(null!), useRef<THREE.Mesh>(null!)],
   }
@@ -559,8 +561,9 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
         m.rotation.set(Math.cos(ang) * 1.1 * pe, 0, -Math.sin(ang) * 1.1 * pe)
         m.scale.setScalar(fade)
       })
-      const core = eggG.children.find((c) => c.name === 'core')
-      if (core) core.scale.setScalar(hatchT >= 0 ? Math.max(0.0001, 1 - smooth(0.1, 0.3, hatchT)) : 1)
+      const coreS = hatchT >= 0 ? Math.max(0.0001, 1 - smooth(0.12, 0.3, hatchT)) : 1
+      r.eggCore.current.scale.setScalar(coreS)
+      r.eggRivets.current.visible = hatchT < 0.15
     }
 
     // ---------- robot ----------
@@ -664,9 +667,9 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
     M.bat.forEach((m, i) => {
       if (chargeT >= 0) m.color.set(CYAN).multiplyScalar(i <= (chargeT / 1.2) * 4 ? 1.4 : 0.15)
       else if (low) m.color.set(RED).multiplyScalar(i === 0 && blinkOn ? 1.6 : 0.12)
-      else m.color.set(i < lit ? CYAN : '#1b2a2c').multiplyScalar(i < lit ? 1 : 1)
+      else m.color.set(i < lit ? CYAN : '#1b2a2c')
     })
-    const batPulse = low ? 1.25 + 0.08 * Math.sin(t * Math.PI * 3) : 1
+    const batPulse = low ? 1.45 + 0.1 * Math.sin(t * Math.PI * 3) : 1
     r.battery.current.scale.setScalar(damp(r.battery.current.scale.x, batPulse, 8, dt))
 
     // ---------- belly ----------
@@ -677,7 +680,7 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
       r.bellyGlow.current.color.copy(glowColor(col('belly', AMBER), 0.55)).multiplyScalar(flick * fill + bellyFlash * 1.5)
     }
     r.flames.current?.children.forEach((f, i) => f.scale.set(1, 0.6 + 0.5 * Math.abs(Math.sin(t * (7 + i * 2.3) + i)) * (hungry ? 0.5 : 1) + bellyFlash, 1))
-    M.amber.color.set(hungry ? ORANGE : AMBER).multiplyScalar(hungry ? flick * 1.6 : 0.8)
+    M.amber.color.set(hungry ? ORANGE : AMBER).multiplyScalar(hungry ? flick * 1.6 : 0.3)
 
     // ---------- listening ----------
     const lis = inp.listening
@@ -776,13 +779,15 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
       <group ref={r.lean}>
         {/* ---------------- EGG ---------------- */}
         <group ref={r.egg} scale={0.0001}>
-          <group scale={1.08}>
-            <mesh name="core" geometry={G.eggCore} material={M.eggCore} />
+          <group scale={1.28}>
+            <mesh ref={r.eggCore} geometry={G.eggCore} material={M.eggCore} />
             <mesh ref={r.eggTop} geometry={G.eggTop} material={M.shell[0]} />
             {G.shards.map((g, i) => (
               <mesh key={i} ref={r.shards[i]} geometry={g} material={M.shell[i + 1]} />
             ))}
-            <Rivets points={rivets.egg} material={M.rivet} />
+            <group ref={r.eggRivets}>
+              <Rivets points={rivets.egg} material={M.rivet} />
+            </group>
           </group>
         </group>
 
@@ -845,8 +850,8 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
               <mesh position={[-0.1, 0, 0.02]} material={M.brass}>
                 <boxGeometry args={[0.05, 0.09, 0.02]} />
               </mesh>
-              <mesh ref={r.hatchLed} position={[0.09, -0.08, 0.02]} material={M.amber}>
-                <sphereGeometry args={[0.022, 8, 6]} />
+              <mesh ref={r.hatchLed} position={[0, 0, 0.012]} material={M.amber}>
+                <torusGeometry args={[0.165, 0.014, 6, 28]} />
               </mesh>
             </group>
 
@@ -949,11 +954,11 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
 
             {/* scarf (cloth) */}
             <group ref={slotRef.scarf} position={[0, 0.9, 0]}>
-              <mesh rotation={[Math.PI / 2, 0, 0]} scale={[1, 1, 0.9]}>
-                <torusGeometry args={[0.24, 0.075, 8, 22]} />
+              <mesh rotation={[Math.PI / 2, 0, 0]} scale={[1.25, 1, 1]}>
+                <torusGeometry args={[0.3, 0.085, 8, 24]} />
                 <meshPhysicalMaterial color={col('scarf', '#e2483d')} roughness={0.95} sheen={1} sheenColor={'#ffffff'} sheenRoughness={0.6} />
               </mesh>
-              <group position={[0.15, -0.02, 0.19]}>
+              <group position={[0.2, -0.03, 0.33]}>
                 <mesh>
                   <sphereGeometry args={[0.07, 10, 8]} />
                   <meshPhysicalMaterial color={col('scarf', '#e2483d')} roughness={0.95} sheen={1} sheenColor={'#ffffff'} />
@@ -1048,21 +1053,21 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
                   <mesh position={[0, 0.03, 0]} material={M.steelDark}>
                     <cylinderGeometry args={[0.07, 0.08, 0.06, 10]} />
                   </mesh>
-                  <mesh position={[0, 0.33, 0]}>
-                    <cylinderGeometry args={[0.022, 0.03, 0.6, 8]} />
+                  <mesh position={[0, 0.25, 0]}>
+                    <cylinderGeometry args={[0.022, 0.03, 0.42, 8]} />
                     <meshStandardMaterial color={col('antenna', '#c0c0c0')} metalness={0.9} roughness={0.3} />
                   </mesh>
-                  {[0.14, 0.21, 0.28].map((y) => (
+                  {[0.12, 0.18, 0.24].map((y) => (
                     <mesh key={y} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]}>
                       <torusGeometry args={[0.055, 0.014, 6, 14]} />
                       <meshStandardMaterial color={col('antenna', '#c0c0c0')} metalness={0.95} roughness={0.25} />
                     </mesh>
                   ))}
-                  <mesh position={[0, 0.67, 0]}>
+                  <mesh position={[0, 0.5, 0]}>
                     <sphereGeometry args={[0.08, 14, 10]} />
                     <meshStandardMaterial color={col('antenna', '#c0c0c0')} metalness={0.95} roughness={0.2} />
                   </mesh>
-                  <mesh position={[0, 0.77, 0]} material={M.bulb}>
+                  <mesh position={[0, 0.6, 0]} material={M.bulb}>
                     <sphereGeometry args={[0.035, 10, 8]} />
                   </mesh>
                 </group>
@@ -1088,15 +1093,22 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
               </group>
 
               {/* visor (glass) */}
-              <group ref={slotRef.visor} position={[0, 0.5, 0]}>
-                <mesh position={[0, 0, -0.3]}>
-                  <cylinderGeometry args={[0.8, 0.8, 0.5, 28, 1, true, -0.62, 1.24]} />
-                  <meshPhysicalMaterial color={col('visor', '#8fe3ff')} transparent opacity={0.38} roughness={0.05} metalness={0.1} clearcoat={1} side={THREE.DoubleSide} depthWrite={false} />
+              <group ref={slotRef.visor} position={[0, 0.54, 0]}>
+                <mesh position={[0, 0, -0.42]}>
+                  <cylinderGeometry args={[0.92, 0.92, 0.3, 28, 1, true, -0.72, 1.44]} />
+                  <meshPhysicalMaterial color={col('visor', '#8fe3ff')} transparent opacity={0.3} roughness={0.04} metalness={0.2} clearcoat={1} side={THREE.DoubleSide} depthWrite={false} />
                 </mesh>
-                <mesh position={[0, 0.25, -0.3]} rotation={[0, 0, 0]}>
-                  <cylinderGeometry args={[0.81, 0.81, 0.04, 28, 1, true, -0.62, 1.24]} />
-                  <meshStandardMaterial color={'#3d3833'} metalness={0.7} roughness={0.4} side={THREE.DoubleSide} />
-                </mesh>
+                {[-1, 1].map((sd) => (
+                  <group key={sd}>
+                    <mesh position={[0, sd * 0.155, -0.42]}>
+                      <cylinderGeometry args={[0.925, 0.925, 0.025, 28, 1, true, -0.72, 1.44]} />
+                      <meshStandardMaterial color={col('visor', '#8fe3ff')} metalness={0.6} roughness={0.3} side={THREE.DoubleSide} />
+                    </mesh>
+                    <mesh position={[sd * 0.6, 0, 0.26]} rotation={[0, 0, Math.PI / 2]} material={M.brass}>
+                      <cylinderGeometry args={[0.05, 0.05, 0.06, 10]} />
+                    </mesh>
+                  </group>
+                ))}
               </group>
             </group>
           </group>

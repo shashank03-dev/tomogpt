@@ -35,10 +35,10 @@ function CameraRig() {
   const { camera, size } = useThree()
   useEffect(() => {
     const aspect = size.width / Math.max(size.height, 1)
-    const fit = aspect < 0.95 ? Math.min(0.95 / aspect, 1.7) : 1
-    const dist = 6.3 * fit
-    camera.position.set(0, 1.45 + 0.15 * (fit - 1), dist)
-    camera.lookAt(0, 1.2 + 0.05 * (fit - 1), 0)
+    const fit = aspect < 0.9 ? Math.min(Math.pow(0.9 / aspect, 0.85), 1.7) : 1
+    const dist = 6.4 * fit
+    camera.position.set(0, 1.75, dist)
+    camera.lookAt(0, 1.4, 0)
     camera.updateProjectionMatrix()
   }, [camera, size.width, size.height])
   return null

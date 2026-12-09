@@ -183,7 +183,12 @@ export default function Home({
       setHeading(action)
       setTravel({ zone: action, at: Date.now() })
       window.clearTimeout(travelTimer.current)
-      travelTimer.current = window.setTimeout(() => arrivedAt(action), TRAVEL_TIMEOUT_MS)
+      // Safety net only: act if the bot did reach the place but the arrive event was missed.
+      // If the user drove somewhere else, drop the request instead of caring from afar.
+      travelTimer.current = window.setTimeout(() => {
+        if (zoneRef.current === action) arrivedAt(action)
+        else if (headingRef.current === action) clearHeading()
+      }, TRAVEL_TIMEOUT_MS)
     },
     [runCare, arrivedAt],
   )
