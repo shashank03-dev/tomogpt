@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { SLOT_FOR, type CareAction, type Emote, type Meal, type PetView, type PickupKind, type ZoneId } from '@shared/types'
+import { CHAT_OPENER, SLOT_FOR, type CareAction, type Emote, type Meal, type PetView, type PickupKind, type ZoneId } from '@shared/types'
 import World from '../world/World'
 import { ZONE_LABEL } from '../world/types'
 import { useLive } from '../live/useLive'
@@ -280,7 +280,6 @@ export default function Home({
   const showHud = !!pet && !isEgg
   // Right after hatch the bot asks about its owner once (null = not asked yet).
   // While live, the bot asks by voice instead; the typed card is the fallback.
-  const askAbout = showHud && pet.about === null && !liveActive
 
   return (
     <>
@@ -390,25 +389,9 @@ export default function Home({
             </motion.div>
           )}
         </AnimatePresence>
-        <AnimatePresence>
-          {askAbout && intro === 'done' && (
-            <motion.div
-              key="about"
-              {...fade}
-              initial={reduce ? { opacity: 0 } : { opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduce ? { opacity: 0 } : { opacity: 0, y: 16 }}
-              transition={{ ...fade.transition, delay: 0.6 }}
-              className="absolute inset-x-4 bottom-6 flex justify-center md:right-6 md:bottom-6 md:left-auto md:w-[480px]"
-              style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
-            >
-              <AboutForm pet={pet} mode="onboard" onSaved={setPet} />
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         {/* bottom: a status chip while the bot drives itself, and the one action dock */}
-        {showHud && pet && !askAbout && (
+        {showHud && pet && (
           <motion.div key="hud-bottom" {...fade} transition={{ ...fade.transition, delay: 0.25 }}>
             {heading && (
               <div className="absolute inset-x-0 bottom-6 flex justify-center px-3">
@@ -422,7 +405,11 @@ export default function Home({
                 videoRef={videoRefCb}
                 onGoLive={goLive}
                 chatOpen={sheet === 'chat'}
-                onChat={() => setSheet(sheet === 'chat' ? null : 'chat')}
+                onChat={() => {
+                  // The bot opens the chat by asking about you until it knows something.
+                  if (sheet !== 'chat' && chat.length === 0 && !pet.about) setChat([{ id: -1, who: 'pet', text: CHAT_OPENER }])
+                  setSheet(sheet === 'chat' ? null : 'chat')
+                }}
               />
             </div>
           </motion.div>

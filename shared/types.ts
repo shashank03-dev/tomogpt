@@ -23,6 +23,9 @@ export type Stage = 'egg' | 'bitling' | 'bot' | 'mech'
 //   puff: fluffy round fur-ball on jointed bird-like legs with big knees
 //   pip: small round hopper with a long neck and spring legs
 export const SPECIES = ['sprocket', 'puff', 'pip'] as const
+
+/** The bot's first line in typed chat while it knows nothing about its owner. */
+export const CHAT_OPENER = 'Bzzt! New owner detected. What should I call you, and what do you love doing?'
 export type Species = (typeof SPECIES)[number]
 export type Expression = 'happy' | 'neutral' | 'sad' | 'hungry' | 'tired'
 export type Emote = 'eat' | 'yuck' | 'dance' | 'spin' | 'jump' | 'charge' | 'play' | 'hatch'

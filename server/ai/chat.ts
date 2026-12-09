@@ -1,6 +1,7 @@
-import { GoogleGenAI, ThinkingLevel } from '@google/genai'
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai'
+import { CHAT_OPENER } from '../../shared/types.ts'
 import { textPersona } from './persona.ts'
-import { logChat, promptFacts, recentChat, type PetRow } from '../pet/store.ts'
+import { logChat, promptFacts, recentChat, rememberAbout, type PetRow } from '../pet/store.ts'
 
 export const CHAT_MODEL = process.env.CHAT_MODEL || 'gemini-3.8-flash'
 
@@ -56,6 +57,17 @@ async function generateWithFallback(contents: Contents, systemInstruction: strin
         config: {
           systemInstruction,
           maxOutputTokens: 2048,
+          // The reply plus anything worth remembering about the owner, so the chat can learn like voice does.
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              reply: { type: Type.STRING },
+              remember: { type: Type.STRING, description: 'A short note about the owner to keep, or empty' },
+            },
+            required: ['reply', 'remember'],
+            propertyOrdering: ['reply', 'remember'],
+          },
           ...(model === CHAT_MODEL ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
           httpOptions: { timeout: CHAT_TIMEOUT_MS, retryOptions: { attempts: 1 } },
         },
@@ -72,14 +84,31 @@ async function generateWithFallback(contents: Contents, systemInstruction: strin
 export async function chatWithPet(p: PetRow, message: string): Promise<string> {
   const { view, trait } = await promptFacts(p)
   const history = await recentChat(p.id, 10)
+  // A fresh owner sees the bot's question first (the UI shows CHAT_OPENER), so the model sees it too.
+  const opener = history.length === 0 && !view.about
   const contents = [
+    ...(opener ? [{ role: 'model', parts: [{ text: CHAT_OPENER }] }] : []),
     ...history.map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] })),
     { role: 'user', parts: [{ text: message }] },
   ]
   const res = await generateWithFallback(contents, textPersona(view, trait))
-  const reply = (res.text ?? '').trim()
+  const { reply, remember } = parseReply(res.text ?? '')
   if (!reply) throw new Error('Empty reply from model')
+  if (opener) await logChat(p.id, 'pet', CHAT_OPENER)
   await logChat(p.id, 'user', message)
   await logChat(p.id, 'pet', reply)
+  if (remember) await rememberAbout(p.user_id, remember)
   return reply
+}
+
+/** Reads the JSON reply. Falls back to plain text if a model ignores the schema. */
+export function parseReply(raw: string): { reply: string; remember: string } {
+  try {
+    const j = JSON.parse(raw) as { reply?: unknown; remember?: unknown }
+    const reply = typeof j.reply === 'string' ? j.reply.trim() : ''
+    const remember = typeof j.remember === 'string' ? j.remember.replace(/\s+/g, ' ').trim().slice(0, 160) : ''
+    return { reply, remember }
+  } catch {
+    return { reply: raw.trim(), remember: '' }
+  }
 }
