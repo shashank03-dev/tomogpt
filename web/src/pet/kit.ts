@@ -55,54 +55,14 @@ export function glowColor(hex: string, minL = 0.58): THREE.Color {
 }
 
 // ---------- procedural textures ----------
-function rng(seed: number) {
-  let s = seed >>> 0
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0
-    return s / 4294967296
-  }
-}
-
-/** Grey wear map: blotches + scratches. Used as roughnessMap (linear) and grime map (sRGB). */
-export function makeWearCanvas(): HTMLCanvasElement {
-  const N = 128
-  const c = document.createElement('canvas')
-  c.width = c.height = N
-  const g = c.getContext('2d')!
-  const r = rng(7)
-  g.fillStyle = '#e6e6e6'
-  g.fillRect(0, 0, N, N)
-  for (let i = 0; i < 70; i++) {
-    const v = 196 + Math.floor(r() * 50)
-    g.fillStyle = `rgba(${v},${v},${v},${0.2 + r() * 0.3})`
-    g.beginPath()
-    g.ellipse(r() * N, r() * N, 3 + r() * 14, 2 + r() * 9, r() * Math.PI, 0, Math.PI * 2)
-    g.fill()
-  }
-  g.lineWidth = 0.7
-  for (let i = 0; i < 40; i++) {
-    const v = r() > 0.5 ? 255 : 120
-    g.strokeStyle = `rgba(${v},${v},${v},0.5)`
-    const x = r() * N
-    const y = r() * N
-    const a = r() * Math.PI
-    const l = 4 + r() * 18
-    g.beginPath()
-    g.moveTo(x, y)
-    g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l)
-    g.stroke()
-  }
-  return c
-}
-
 export function makeStripeTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas')
   c.width = 256
   c.height = 32
   const g = c.getContext('2d')!
-  g.fillStyle = '#17140f'
+  g.fillStyle = '#2b1d14'
   g.fillRect(0, 0, 256, 32)
-  g.fillStyle = '#e8701f'
+  g.fillStyle = '#e8b64c'
   for (let x = -32; x < 288; x += 32) {
     g.beginPath()
     g.moveTo(x, 32)

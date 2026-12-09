@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { ContactShadows, Environment, Lightformer } from '@react-three/drei'
+import { ContactShadows } from '@react-three/drei'
 import * as THREE from 'three'
 import type { Emote, PetView } from '@shared/types'
 import Robot, { type RobotInputs } from './Robot'
 import { clamp, damp, makeEggProfile, makeStripeTexture } from './kit'
+import { GRADIENT, addInk } from './toon'
 
 export interface PetStageProps {
   pet: PetView | null // null = still loading: show a soft idle silhouette/placeholder
@@ -68,31 +69,33 @@ function TurnController({ inputs, drag }: { inputs: React.MutableRefObject<Robot
 interface DragState { active: boolean; x0: number; y0: number; lastX: number; lastT: number; yaw0: number; vel: number; moved: boolean; releasedAt: number; id: number }
 
 function Podium() {
+  const ref = useRef<THREE.Group>(null!)
   const stripe = useMemo(() => {
     const t = makeStripeTexture()
     t.repeat.set(14, 1)
     return t
   }, [])
+  useLayoutEffect(() => addInk(ref.current), [])
   return (
-    <group>
-      <mesh position={[0, 0.06, 0]} receiveShadow>
-        <cylinderGeometry args={[1.45, 1.55, 0.12, 40]} />
-        <meshStandardMaterial color="#2b2723" metalness={0.6} roughness={0.55} />
-      </mesh>
+    <group ref={ref}>
       <mesh position={[0, 0.06, 0]}>
+        <cylinderGeometry args={[1.45, 1.55, 0.12, 40]} />
+        <meshToonMaterial gradientMap={GRADIENT} color="#e9dfc8" />
+      </mesh>
+      <mesh position={[0, 0.06, 0]} userData={{ noInk: true }}>
         <cylinderGeometry args={[1.553, 1.553, 0.05, 40, 1, true]} />
-        <meshStandardMaterial map={stripe} metalness={0.2} roughness={0.7} />
+        <meshToonMaterial gradientMap={GRADIENT} map={stripe} />
       </mesh>
       <mesh position={[0, 0.135, 0]}>
         <cylinderGeometry args={[1.22, 1.3, 0.05, 40]} />
-        <meshStandardMaterial color="#3b352f" metalness={0.75} roughness={0.42} />
+        <meshToonMaterial gradientMap={GRADIENT} color="#4f9f9a" />
       </mesh>
       {Array.from({ length: 10 }, (_, i) => {
         const a = (i / 10) * Math.PI * 2
         return (
           <mesh key={i} position={[Math.sin(a) * 1.37, 0.125, Math.cos(a) * 1.37]}>
             <cylinderGeometry args={[0.03, 0.03, 0.02, 6]} />
-            <meshStandardMaterial color="#c8b597" metalness={0.9} roughness={0.35} />
+            <meshToonMaterial gradientMap={GRADIENT} color="#8c5a36" />
           </mesh>
         )
       })}
@@ -102,17 +105,19 @@ function Podium() {
 
 function Placeholder({ reducedMotion }: { reducedMotion: boolean }) {
   const ref = useRef<THREE.Mesh>(null!)
-  const mat = useRef<THREE.MeshStandardMaterial>(null!)
+  const mat = useRef<THREE.MeshToonMaterial>(null!)
   const geo = useMemo(() => new THREE.LatheGeometry(makeEggProfile(0, 1), 28), [])
+  const lo = useMemo(() => new THREE.Color('#d9ccb0'), [])
+  const hi = useMemo(() => new THREE.Color('#efe5cf'), [])
+  useLayoutEffect(() => addInk(ref.current), [])
   useFrame(({ clock }) => {
-    const t = clock.elapsedTime
-    const k = 0.5 + 0.5 * Math.sin(t * 1.8)
-    mat.current.opacity = 0.35 + 0.25 * k
-    if (!reducedMotion) ref.current.scale.set(1.08, 1.08 * (1 + 0.015 * k), 1.08)
+    const k = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 1.8)
+    mat.current.color.lerpColors(lo, hi, k)
+    if (!reducedMotion) ref.current.scale.set(1.28, 1.28 * (1 + 0.015 * k), 1.28)
   })
   return (
-    <mesh ref={ref} geometry={geo} position={[0, PODIUM_TOP, 0]} scale={1.08}>
-      <meshStandardMaterial ref={mat} color="#3a332c" roughness={0.6} metalness={0.4} transparent opacity={0.5} />
+    <mesh ref={ref} geometry={geo} position={[0, PODIUM_TOP, 0]} scale={1.28}>
+      <meshToonMaterial ref={mat} gradientMap={GRADIENT} color="#d9ccb0" />
     </mesh>
   )
 }
@@ -220,19 +225,13 @@ export default function PetStage({ pet, emote, levelRef, listening = false, onPo
       >
         <CameraRig />
         <TurnController inputs={inputs} drag={drag} />
-        <hemisphereLight args={['#ffe2c2', '#1a1410', 0.55]} />
-        <directionalLight position={[-3, 5, 4]} intensity={2.2} color="#ffd7ae" />
-        <directionalLight position={[3.5, 2.5, -3]} intensity={2.6} color="#6fdcff" />
-        <directionalLight position={[-3.5, 1.5, -3]} intensity={1.6} color="#ff8a3d" />
-        <Environment resolution={64} frames={1}>
-          <Lightformer form="rect" intensity={2.2} color="#ffd9b3" position={[-3, 3, 4]} scale={[4, 3, 1]} target={[0, 1, 0]} />
-          <Lightformer form="rect" intensity={1.6} color="#7fe0ff" position={[4, 2, -3]} scale={[3, 4, 1]} target={[0, 1, 0]} />
-          <Lightformer form="ring" intensity={1.2} color="#ff7a1a" position={[0, 5, -2]} scale={3} target={[0, 0, 0]} />
-          <Lightformer form="rect" intensity={0.5} color="#2a2018" position={[0, -2, 0]} scale={[10, 10, 1]} rotation-x={Math.PI / 2} />
-        </Environment>
+        {/* warm daylight storybook lighting for toon materials */}
+        <hemisphereLight args={['#fff4dc', '#c8a77a', 1.6]} />
+        <directionalLight position={[-3, 6, 5]} intensity={2.4} color="#fff0d6" />
+        <directionalLight position={[4, 2.5, 2]} intensity={0.5} color="#ffe2bf" />
 
         <Podium />
-        <ContactShadows position={[0, PODIUM_TOP + 0.003, 0]} scale={3.2} blur={2.4} opacity={0.7} far={2.6} resolution={256} color="#000000" />
+        <ContactShadows position={[0, PODIUM_TOP + 0.003, 0]} scale={3.2} blur={2.4} opacity={0.35} far={2.6} resolution={256} color="#5a3a22" />
 
         <group position={[0, PODIUM_TOP, 0]}>
           {pet ? <Robot inputs={inputs} /> : null}

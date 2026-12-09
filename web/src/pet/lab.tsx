@@ -75,7 +75,7 @@ function Lab() {
 
   const p = pet
   return (
-    <div style={{ color: '#ddd', font: '13px ui-sans-serif, system-ui', padding: 12, display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+    <div style={{ color: '#2b1d14', font: '13px ui-sans-serif, system-ui', padding: 12, display: 'flex', flexWrap: 'wrap', gap: 16 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 420 }}>
         <Row label="stage">
           {STAGES.map((s) => <button key={s} style={p?.stage === s ? on : btn} onClick={() => upd((x) => ({ ...x, stage: s }))}>{s}</button>)}

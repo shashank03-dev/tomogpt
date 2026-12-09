@@ -5,8 +5,9 @@ import * as THREE from 'three'
 import type { Emote, Expression, Part, PetView, Slot, Stage } from '@shared/types'
 import {
   ParticlePool, Spring, clamp, damp, easeInOutCubic, easeOutCubic, glowColor, makeEggProfile, makeHeartGeometry,
-  makeStarGeometry, makeStripeTexture, makeWearCanvas, makeWingGeometry, safeColor, smooth, wrapPi,
+  makeStarGeometry, makeStripeTexture, makeWingGeometry, safeColor, smooth, wrapPi,
 } from './kit'
+import { GRADIENT, INK, addInk, toon } from './toon'
 
 export type EmoteInput = { kind: Emote; at: number; color?: string } | null
 type Kind = Emote | 'poke'
@@ -95,53 +96,46 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
 
   // ---------- materials (created once) ----------
   const M = useMemo(() => {
-    const wear = makeWearCanvas()
-    const rough = new THREE.CanvasTexture(wear)
-    rough.wrapS = rough.wrapT = THREE.RepeatWrapping
-    const grime = new THREE.CanvasTexture(wear)
-    grime.colorSpace = THREE.SRGBColorSpace
-    grime.wrapS = grime.wrapT = THREE.RepeatWrapping
-    const metal = (color: string, metalness: number, roughness: number) =>
-      new THREE.MeshStandardMaterial({ color, metalness, roughness, roughnessMap: rough, map: grime })
     const basic = (color: string) => new THREE.MeshBasicMaterial({ color, toneMapped: false })
     const stripe = makeStripeTexture()
     return {
-      steel: metal('#c4ad8f', 0.72, 0.62),
-      steelDark: metal('#5a5249', 0.65, 0.6),
-      rust: metal('#b85a2c', 0.45, 0.8),
-      olive: metal('#8a8d68', 0.4, 0.72),
-      orange: new THREE.MeshStandardMaterial({ color: ORANGE, metalness: 0.25, roughness: 0.5, roughnessMap: rough }),
-      rubber: new THREE.MeshStandardMaterial({ color: '#24201c', metalness: 0, roughness: 0.92 }),
-      brass: new THREE.MeshStandardMaterial({ color: '#d0a453', metalness: 0.9, roughness: 0.32, roughnessMap: rough }),
-      rivet: new THREE.MeshStandardMaterial({ color: '#d9c7a8', metalness: 0.9, roughness: 0.35 }),
-      hazard: new THREE.MeshStandardMaterial({ map: stripe, metalness: 0.3, roughness: 0.6 }),
-      screen: new THREE.MeshStandardMaterial({ color: '#081416', metalness: 0.2, roughness: 0.22, emissive: new THREE.Color('#0b3a42'), emissiveIntensity: 0.5 }),
-      bezel: metal('#3d3833', 0.6, 0.5),
+      steel: toon('#d9793a'), // torso: rust orange
+      tin: toon('#e9dfc8'), // head + arms: tin cream
+      steelDark: toon('#6e5a4c'),
+      rust: toon('#4f9f9a'), // teal patches
+      olive: toon('#e8b64c'), // mustard patch
+      orange: toon('#e0604a'), // coral bolts / ears
+      rubber: toon('#4a3a30'),
+      brass: toon('#f0b440'),
+      rivet: toon('#8c5a36'),
+      hazard: toon('#ffffff', { map: stripe }),
+      screen: toon('#12302f', { emissive: new THREE.Color('#0b3a42'), emissiveIntensity: 0.5 }),
+      bezel: toon('#3b2f28'),
       eye: basic(CYAN),
       eyeHalo: new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
-      highlight: basic('#e9feff'),
+      highlight: basic('#ffffff'),
       bulb: basic(AMBER),
       amber: basic(AMBER),
       orangeGlow: basic(ORANGE),
       earRing: new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }),
       chargeRing: new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }),
       bat: [0, 1, 2, 3].map(() => basic(CYAN)),
-      batFrame: new THREE.MeshStandardMaterial({ color: '#15120f', metalness: 0.3, roughness: 0.5 }),
+      batFrame: toon('#2b1d14'),
+      inkLine: new THREE.LineBasicMaterial({ color: INK }),
+      inkHull: new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide, toneMapped: false }),
       eggCore: basic(AMBER),
-      shell: [metal('#b9a184', 0.7, 0.6), metal('#b85a2c', 0.45, 0.8), metal('#8a8d68', 0.45, 0.7), metal('#6d655b', 0.65, 0.55)].map((m) => {
-        m.side = THREE.DoubleSide
-        return m
-      }),
+      shell: ['#e9dfc8', '#4f9f9a', '#d9793a', '#e0604a'].map((c) => toon(c, { side: THREE.DoubleSide })),
     }
   }, [])
 
   // ---------- geometry ----------
   const G = useMemo(() => {
     const eggTop = new THREE.LatheGeometry(makeEggProfile(0.585, 1), 28)
-    const shards = [0, 1, 2].map((i) => new THREE.LatheGeometry(makeEggProfile(0, 0.56), 10, (i * Math.PI * 2) / 3 + 0.03, (Math.PI * 2) / 3 - 0.06))
+    const shards = [0, 1, 2].map((i) => new THREE.LatheGeometry(makeEggProfile(0, 0.56), 10, (i * Math.PI * 2) / 3 + 0.045, (Math.PI * 2) / 3 - 0.09))
     const eggCore = new THREE.LatheGeometry(makeEggProfile(0, 1).map((v) => new THREE.Vector2(v.x * 0.93, v.y * 0.95 + 0.03)), 20)
     return {
       eggTop, shards, eggCore,
+      eggFull: new THREE.LatheGeometry(makeEggProfile(0, 1), 28),
       eye: new THREE.CircleGeometry(0.082, 20),
       dot: new THREE.CircleGeometry(0.024, 10),
       halo: new THREE.CircleGeometry(0.17, 20),
@@ -153,6 +147,7 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
       spark: new THREE.OctahedronGeometry(1, 0),
       star: makeStarGeometry(5, 0.055, 0.024),
       wing: makeWingGeometry(7),
+      wingEdges: new THREE.EdgesGeometry(makeWingGeometry(7), 1),
       ring: new THREE.TorusGeometry(0.62, 0.025, 6, 40),
       earRing: new THREE.TorusGeometry(0.13, 0.012, 6, 24),
       screen: roundedRect(0.94, 0.62, 0.1),
@@ -219,6 +214,7 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
     egg: useRef<THREE.Group>(null!),
     eggTop: useRef<THREE.Mesh>(null!),
     eggCore: useRef<THREE.Mesh>(null!),
+    eggInk: useRef<THREE.Mesh>(null!),
     eggRivets: useRef<THREE.Group>(null!),
     shards: [useRef<THREE.Mesh>(null!), useRef<THREE.Mesh>(null!), useRef<THREE.Mesh>(null!)],
     rings: [useRef<THREE.Mesh>(null!), useRef<THREE.Mesh>(null!), useRef<THREE.Mesh>(null!)],
@@ -228,6 +224,9 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
     eyes: useRef<THREE.Group>(null!), scarf: useRef<THREE.Group>(null!), shield: useRef<THREE.Group>(null!),
     visor: useRef<THREE.Group>(null!), badge: useRef<THREE.Group>(null!),
   } satisfies Record<Slot, React.RefObject<THREE.Group>>
+
+  // ink outlines on every body mesh (added once, after the rig mounts)
+  useLayoutEffect(() => addInk(r.turn.current), [])
 
   // eye sub-meshes: [open group, happy arc, x group, brow, halo] per side
   const eyeParts = useRef<{ open: THREE.Object3D; happy: THREE.Object3D; x: THREE.Object3D; brow: THREE.Object3D; halo: THREE.Object3D }[]>([])
@@ -564,6 +563,7 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
       const coreS = hatchT >= 0 ? Math.max(0.0001, 1 - smooth(0.12, 0.3, hatchT)) : 1
       r.eggCore.current.scale.setScalar(coreS)
       r.eggRivets.current.visible = hatchT < 0.15
+      r.eggInk.current.visible = hatchT < 0.15
     }
 
     // ---------- robot ----------
@@ -781,9 +781,11 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
         <group ref={r.egg} scale={0.0001}>
           <group scale={1.28}>
             <mesh ref={r.eggCore} geometry={G.eggCore} material={M.eggCore} />
-            <mesh ref={r.eggTop} geometry={G.eggTop} material={M.shell[0]} />
+            {/* one outline for the whole egg, so the cracks stay clear and glow */}
+            <mesh ref={r.eggInk} geometry={G.eggFull} material={M.inkHull} scale={[1.045, 1.03, 1.045]} position={[0, -0.02, 0]} />
+            <mesh ref={r.eggTop} geometry={G.eggTop} material={M.shell[0]} userData={{ noInk: true }} />
             {G.shards.map((g, i) => (
-              <mesh key={i} ref={r.shards[i]} geometry={g} material={M.shell[i + 1]} />
+              <mesh key={i} ref={r.shards[i]} geometry={g} material={M.shell[i + 1]} userData={{ noInk: true }} />
             ))}
             <group ref={r.eggRivets}>
               <Rivets points={rivets.egg} material={M.rivet} />
@@ -862,7 +864,7 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
                   <cylinderGeometry args={[0.1, 0.1, 0.1, 10]} />
                 </mesh>
                 <group ref={side < 0 ? r.armL : r.armR} position={[side * 0.58, 0.66, 0]}>
-                  <mesh position={[0, -0.17, 0]} material={M.steel}>
+                  <mesh position={[0, -0.17, 0]} material={M.tin}>
                     <capsuleGeometry args={[0.07, 0.2, 4, 10]} />
                   </mesh>
                   <mesh position={[0, -0.12, 0]} material={M.steelDark}>
@@ -879,15 +881,15 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
                       <group rotation={[0, -0.7, 0]}>
                         <mesh rotation={[Math.PI / 2, 0, 0]}>
                           <cylinderGeometry args={[0.19, 0.19, 0.04, 6]} />
-                          <meshPhysicalMaterial color={col('shield', '#3aa0ff')} roughness={0.28} metalness={0} clearcoat={1} clearcoatRoughness={0.15} />
+                          <meshToonMaterial gradientMap={GRADIENT} color={col('shield', '#3aa0ff')} />
                         </mesh>
                         <mesh position={[0, 0, 0.025]} rotation={[Math.PI / 2, 0, 0]}>
                           <cylinderGeometry args={[0.15, 0.15, 0.02, 6]} />
-                          <meshPhysicalMaterial color={'#f4efe6'} roughness={0.35} clearcoat={1} transparent opacity={0.35} />
+                          <meshToonMaterial gradientMap={GRADIENT} color={'#f4efe6'} transparent opacity={0.35} />
                         </mesh>
                         <mesh position={[0, 0, 0.04]} scale={[1, 1, 0.5]}>
                           <sphereGeometry args={[0.05, 12, 8]} />
-                          <meshPhysicalMaterial color={col('shield', '#3aa0ff')} roughness={0.2} clearcoat={1} />
+                          <meshToonMaterial gradientMap={GRADIENT} color={col('shield', '#3aa0ff')} />
                         </mesh>
                       </group>
                     </group>
@@ -899,13 +901,15 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
             {/* back: wings */}
             <group ref={slotRef.wings} position={[0, 0.6, -0.36]}>
               <group ref={r.wingL} position={[-0.12, 0, 0]}>
+                <lineSegments geometry={G.wingEdges} scale={[-1, 1, 1]} material={M.inkLine} />
                 <mesh geometry={G.wing} scale={[-1, 1, 1]}>
-                  <meshStandardMaterial color={col('wings', '#f2eadb')} roughness={0.9} metalness={0} flatShading side={THREE.DoubleSide} />
+                  <meshToonMaterial gradientMap={GRADIENT} color={col('wings', '#f2eadb')} side={THREE.DoubleSide} />
                 </mesh>
               </group>
               <group ref={r.wingR} position={[0.12, 0, 0]}>
+                <lineSegments geometry={G.wingEdges} material={M.inkLine} />
                 <mesh geometry={G.wing}>
-                  <meshStandardMaterial color={col('wings', '#f2eadb')} roughness={0.9} metalness={0} flatShading side={THREE.DoubleSide} />
+                  <meshToonMaterial gradientMap={GRADIENT} color={col('wings', '#f2eadb')} side={THREE.DoubleSide} />
                 </mesh>
               </group>
             </group>
@@ -934,7 +938,7 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
               ))}
               <mesh position={[0, 0, 0.02]}>
                 <circleGeometry args={[0.15, 24]} />
-                <meshPhysicalMaterial color="#ffffff" transparent opacity={0.12} roughness={0.05} clearcoat={1} />
+                <meshToonMaterial gradientMap={GRADIENT} color="#ffffff" transparent opacity={0.12} />
               </mesh>
             </group>
 
@@ -942,7 +946,7 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
             <group ref={slotRef.badge} position={[0.26, 0.69, 0.385]}>
               <mesh rotation={[Math.PI / 2, 0, 0]}>
                 <cylinderGeometry args={[0.085, 0.085, 0.02, 20]} />
-                <meshPhysicalMaterial color={col('badge', '#ffd34d')} roughness={0.35} metalness={0.2} clearcoat={0.8} />
+                <meshToonMaterial gradientMap={GRADIENT} color={col('badge', '#ffd34d')} />
               </mesh>
               <mesh position={[0, 0, 0.012]} material={M.rivet}>
                 <torusGeometry args={[0.085, 0.008, 4, 24]} />
@@ -956,23 +960,23 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
             <group ref={slotRef.scarf} position={[0, 0.9, 0]}>
               <mesh rotation={[Math.PI / 2, 0, 0]} scale={[1.25, 1, 1]}>
                 <torusGeometry args={[0.3, 0.085, 8, 24]} />
-                <meshPhysicalMaterial color={col('scarf', '#e2483d')} roughness={0.95} sheen={1} sheenColor={'#ffffff'} sheenRoughness={0.6} />
+                <meshToonMaterial gradientMap={GRADIENT} color={col('scarf', '#e2483d')} />
               </mesh>
               <group position={[0.2, -0.03, 0.33]}>
                 <mesh>
                   <sphereGeometry args={[0.07, 10, 8]} />
-                  <meshPhysicalMaterial color={col('scarf', '#e2483d')} roughness={0.95} sheen={1} sheenColor={'#ffffff'} />
+                  <meshToonMaterial gradientMap={GRADIENT} color={col('scarf', '#e2483d')} />
                 </mesh>
                 <group ref={r.tailA}>
                   <mesh position={[0, -0.15, 0]}>
                     <boxGeometry args={[0.1, 0.28, 0.03]} />
-                    <meshPhysicalMaterial color={col('scarf', '#e2483d')} roughness={0.95} sheen={1} sheenColor={'#ffffff'} />
+                    <meshToonMaterial gradientMap={GRADIENT} color={col('scarf', '#e2483d')} />
                   </mesh>
                 </group>
                 <group ref={r.tailB}>
                   <mesh position={[0.02, -0.12, -0.01]}>
                     <boxGeometry args={[0.09, 0.22, 0.03]} />
-                    <meshPhysicalMaterial color={col('scarf', '#e2483d')} roughness={0.95} sheen={1} sheenColor={'#ffffff'} />
+                    <meshToonMaterial gradientMap={GRADIENT} color={col('scarf', '#e2483d')} />
                   </mesh>
                 </group>
               </group>
@@ -1013,7 +1017,7 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
 
             {/* head */}
             <group ref={r.head} position={[0, 0.98, 0]}>
-              <RoundedBox args={[1.22, 0.86, 0.8]} radius={0.14} smoothness={3} position={[0, 0.46, 0]} material={M.steel} />
+              <RoundedBox args={[1.22, 0.86, 0.8]} radius={0.14} smoothness={3} position={[0, 0.46, 0]} material={M.tin} />
               <RoundedBox args={[0.3, 0.18, 0.05]} radius={0.015} smoothness={2} position={[-0.42, 0.86, 0.12]} rotation={[-1.2, 0.1, 0.12]} material={M.rust} />
               <mesh geometry={G.bezel} material={M.bezel} position={[0, 0.47, 0.401]} />
               <mesh geometry={G.screen} material={M.screen} position={[0, 0.47, 0.405]} />
@@ -1055,17 +1059,17 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
                   </mesh>
                   <mesh position={[0, 0.25, 0]}>
                     <cylinderGeometry args={[0.022, 0.03, 0.42, 8]} />
-                    <meshStandardMaterial color={col('antenna', '#c0c0c0')} metalness={0.9} roughness={0.3} />
+                    <meshToonMaterial gradientMap={GRADIENT} color={col('antenna', '#c0c0c0')} />
                   </mesh>
                   {[0.12, 0.18, 0.24].map((y) => (
                     <mesh key={y} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]}>
                       <torusGeometry args={[0.055, 0.014, 6, 14]} />
-                      <meshStandardMaterial color={col('antenna', '#c0c0c0')} metalness={0.95} roughness={0.25} />
+                      <meshToonMaterial gradientMap={GRADIENT} color={col('antenna', '#c0c0c0')} />
                     </mesh>
                   ))}
                   <mesh position={[0, 0.5, 0]}>
                     <sphereGeometry args={[0.08, 14, 10]} />
-                    <meshStandardMaterial color={col('antenna', '#c0c0c0')} metalness={0.95} roughness={0.2} />
+                    <meshToonMaterial gradientMap={GRADIENT} color={col('antenna', '#c0c0c0')} />
                   </mesh>
                   <mesh position={[0, 0.6, 0]} material={M.bulb}>
                     <sphereGeometry args={[0.035, 10, 8]} />
@@ -1096,13 +1100,13 @@ export default function Robot({ inputs }: { inputs: React.MutableRefObject<Robot
               <group ref={slotRef.visor} position={[0, 0.54, 0]}>
                 <mesh position={[0, 0, -0.42]}>
                   <cylinderGeometry args={[0.92, 0.92, 0.3, 28, 1, true, -0.72, 1.44]} />
-                  <meshPhysicalMaterial color={col('visor', '#8fe3ff')} transparent opacity={0.3} roughness={0.04} metalness={0.2} clearcoat={1} side={THREE.DoubleSide} depthWrite={false} />
+                  <meshToonMaterial gradientMap={GRADIENT} color={col('visor', '#8fe3ff')} transparent opacity={0.3} side={THREE.DoubleSide} depthWrite={false} />
                 </mesh>
                 {[-1, 1].map((sd) => (
                   <group key={sd}>
                     <mesh position={[0, sd * 0.155, -0.42]}>
                       <cylinderGeometry args={[0.925, 0.925, 0.025, 28, 1, true, -0.72, 1.44]} />
-                      <meshStandardMaterial color={col('visor', '#8fe3ff')} metalness={0.6} roughness={0.3} side={THREE.DoubleSide} />
+                      <meshToonMaterial gradientMap={GRADIENT} color={col('visor', '#8fe3ff')} side={THREE.DoubleSide} />
                     </mesh>
                     <mesh position={[sd * 0.6, 0, 0.26]} rotation={[0, 0, Math.PI / 2]} material={M.brass}>
                       <cylinderGeometry args={[0.05, 0.05, 0.06, 10]} />
