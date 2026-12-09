@@ -83,8 +83,16 @@ function createAudioContext(Ctor: AudioContextCtor, sampleRate?: number): AudioC
   }
 }
 
-function liveUrl(): string {
-  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/live`
+// When the front end is hosted apart from the API (Vercel + Render), the socket goes straight to the API host,
+// which can't see our cookie. So we first get a short-lived one-time ticket through the same-origin /api proxy.
+const LIVE_WS_URL = (import.meta.env.VITE_LIVE_WS_URL as string | undefined)?.trim()
+
+async function liveUrl(): Promise<string> {
+  if (!LIVE_WS_URL) return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/live`
+  const res = await fetch('/api/live/ticket', { method: 'POST', credentials: 'include' })
+  if (!res.ok) throw new Error(res.status === 401 ? 'please log in again' : `ticket failed (${res.status})`)
+  const { ticket } = (await res.json()) as { ticket: string }
+  return `${LIVE_WS_URL}?ticket=${encodeURIComponent(ticket)}`
 }
 
 function micErrorMessage(err: unknown): string {
@@ -477,11 +485,20 @@ export function useLive(opts: UseLiveOptions) {
 
     s.frameTimer = window.setInterval(() => captureFrame(s), FRAME_INTERVAL_MS)
 
+    let url: string
+    try {
+      url = await liveUrl()
+    } catch (err) {
+      fail(s, `Could not connect to the pet${err instanceof Error ? `: ${err.message}` : '.'}`)
+      return
+    }
+    if (!isCurrent(s)) return
+
     await new Promise<void>((resolve) => {
       s.settleConnect = resolve
       let ws: WebSocket
       try {
-        ws = new WebSocket(liveUrl())
+        ws = new WebSocket(url)
       } catch (err) {
         fail(s, `Could not connect to the pet${err instanceof Error ? `: ${err.message}` : '.'}`)
         return

@@ -1,4 +1,5 @@
 import type { IncomingMessage } from 'node:http'
+import { randomBytes } from 'node:crypto'
 import { FunctionResponseScheduling, Modality, Type, type LiveServerMessage, type Session, type Tool } from '@google/genai'
 import { WebSocket, WebSocketServer } from 'ws'
 import { ZONES, type ClientMsg, type ServerMsg } from '../../shared/types.ts'
@@ -67,17 +68,55 @@ const tools: Tool[] = [
 
 const active = new Map<number, WebSocket>()
 
+// Front ends on another origin (e.g. Vercel) may open the socket. Comma-separated list of origins.
+const ALLOWED_ORIGINS = new Set(
+  (process.env.ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((o) => o.trim().replace(/\/$/, ''))
+    .filter(Boolean),
+)
+
+// One-time tickets for sockets opened from another origin, where our cookie isn't sent.
+const TICKET_TTL_MS = 60_000
+const tickets = new Map<string, { user: { id: number; username: string }; exp: number }>()
+
+export function issueTicket(user: { id: number; username: string }): string {
+  const now = Date.now()
+  for (const [k, v] of tickets) if (v.exp < now) tickets.delete(k)
+  const ticket = randomBytes(24).toString('base64url')
+  tickets.set(ticket, { user, exp: now + TICKET_TTL_MS })
+  return ticket
+}
+
+function redeemTicket(ticket: string | null): { id: number; username: string } | null {
+  if (!ticket) return null
+  const t = tickets.get(ticket)
+  tickets.delete(ticket)
+  return t && t.exp > Date.now() ? t.user : null
+}
+
+function originAllowed(origin: string | undefined, host: string | undefined): boolean {
+  if (!origin) return true // non-browser clients
+  try {
+    const o = new URL(origin)
+    return o.host === host || ALLOWED_ORIGINS.has(o.origin)
+  } catch {
+    return false
+  }
+}
+
 export function attachLive(server: { on(event: 'upgrade', cb: (req: IncomingMessage, socket: any, head: Buffer) => void): unknown }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1_000_000 })
   server.on('upgrade', async (req, socket, head) => {
-    const path = (req.url ?? '').split('?')[0]
-    if (path !== '/api/live') return socket.destroy()
-    const origin = req.headers.origin
-    if (origin && req.headers.host && new URL(origin).host !== req.headers.host) {
+    const url = new URL(req.url ?? '/', 'http://local')
+    if (url.pathname !== '/api/live') return socket.destroy()
+    if (!originAllowed(req.headers.origin, req.headers.host)) {
       socket.write('HTTP/1.1 403 Forbidden\r\n\r\n')
       return socket.destroy()
     }
-    const user = await userFromToken(tokenFromCookieHeader(req.headers.cookie)).catch(() => null)
+    const user =
+      redeemTicket(url.searchParams.get('ticket')) ??
+      (await userFromToken(tokenFromCookieHeader(req.headers.cookie)).catch(() => null))
     if (!user) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n')
       return socket.destroy()

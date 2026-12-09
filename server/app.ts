@@ -7,6 +7,7 @@ import type { CareAction, PickupKind } from '../shared/types.ts'
 import { checkCredentials, createUser, endSession, rateLimit, requireUser, startSession, verifyUser, type AuthEnv } from './auth.ts'
 import { care, hatch, leaderboard, petForUser, PetError, scavenge, timeskip, viewOf } from './pet/store.ts'
 import { chatWithPet, safeErr } from './ai/chat.ts'
+import { issueTicket } from './ai/live.ts'
 
 const CARE: CareAction[] = ['snack', 'charge', 'play']
 const PICKUPS: PickupKind[] = ['bolt', 'cell', 'gear']
@@ -72,6 +73,9 @@ export function buildApp() {
   app.use('/api/pet', requireUser)
   app.use('/api/pet/*', requireUser)
   app.use('/api/chat', requireUser)
+  app.use('/api/live/ticket', requireUser)
+
+  app.post('/api/live/ticket', (c) => c.json({ ticket: issueTicket(c.get('user')) }))
 
   app.get('/api/me', (c) => c.json({ user: { username: c.get('user').username } }))
 
